@@ -5,6 +5,7 @@ import {
   programarRecordatorio,
 } from "../storage/notificaciones";
 import * as storage from "../storage/plan";
+import { useVersionDatos } from "../sync/sesion";
 
 // Hook de hábitos + plan de mejora (rutinas y hábitos ancla ya son lo mismo).
 // Recarga al ganar foco, como el resto de hooks.
@@ -14,6 +15,8 @@ import * as storage from "../storage/plan";
 // `ejecutar` evita repetir esas dos líneas en cada función y devuelve el plan
 // nuevo por si hace falta (ej: para programar un recordatorio).
 export function usePlan() {
+  // Sube cuando llegan datos de otro dispositivo → se vuelve a leer
+  const versionDatos = useVersionDatos();
   const [plan, setPlan] = useState(null);
   // Si la lectura (o la migración) falla, la pantalla muestra el error con un
   // botón de reintentar en vez de quedarse en blanco para siempre.
@@ -33,12 +36,14 @@ export function usePlan() {
 
   useFocusEffect(
     useCallback(() => {
+      // Liga esta recarga a `versionDatos`: se repite cuando llegan datos de la nube
+      if (versionDatos < 0) return;
       let activo = true;
       cargar(() => activo);
       return () => {
         activo = false;
       };
-    }, [cargar]),
+    }, [cargar, versionDatos]),
   );
 
   async function ejecutar(accion, ...args) {

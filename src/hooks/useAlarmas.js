@@ -12,11 +12,14 @@ import {
   estadoPermisosAlarma,
   reprogramarAlarmas,
 } from "../storage/programadorAlarmas";
+import { useVersionDatos } from "../sync/sesion";
 
 // Todo lo que necesita la pestaña Alarmas. Después de cada cambio en el
 // storage se reprograma Android, así lo guardado y lo que va a sonar
 // nunca se desincronizan.
 export function useAlarmas() {
+  // Sube cuando llegan datos de otro dispositivo → se vuelve a leer
+  const versionDatos = useVersionDatos();
   const [alarmas, setAlarmas] = useState([]);
   const [permisos, setPermisos] = useState(null);
   const [cargando, setCargando] = useState(true);
@@ -38,6 +41,8 @@ export function useAlarmas() {
   // Al entrar a la pestaña se releen las alarmas y los permisos.
   useFocusEffect(
     useCallback(() => {
+      // Liga esta recarga a `versionDatos`: se repite cuando llegan datos de la nube
+      if (versionDatos < 0) return;
       let activo = true;
       Promise.all([getAlarmas(), estadoPermisosAlarma()])
         .then(([lista, estado]) => {
@@ -52,7 +57,7 @@ export function useAlarmas() {
       return () => {
         activo = false;
       };
-    }, []),
+    }, [versionDatos]),
   );
 
   // Al volver de los Ajustes de Android la pestaña no pierde el foco

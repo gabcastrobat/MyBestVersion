@@ -11,6 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { SeccionCuenta } from "../src/components/SeccionCuenta";
 import { colors } from "../src/constants/colors.js";
 import { usePerfil } from "../src/hooks/usePerfil";
 import { usePlan } from "../src/hooks/usePlan";
@@ -239,6 +240,8 @@ export default function PerfilScreen() {
           <Text style={styles.botonText}>Editar perfil</Text>
         </TouchableOpacity>
       )}
+
+      {editando ? null : <SeccionCuenta />}
     </ScrollView>
   );
 }

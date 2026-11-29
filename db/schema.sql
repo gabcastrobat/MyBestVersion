@@ -1,0 +1,31 @@
+-- Esquema de MyBestVersion en Neon (Postgres).
+-- Se aplica con: node scripts/migrar.mjs   (es idempotente: se puede repetir)
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+-- Cuentas. La contraseña nunca se guarda: solo su hash PBKDF2 + sal.
+CREATE TABLE IF NOT EXISTS usuarios (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email         text NOT NULL,
+  nombre        text NOT NULL DEFAULT '',
+  password_hash text NOT NULL,
+  creado_en     timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS usuarios_email_unico ON usuarios (lower(email));
+
+-- Cada versión que se escribe recibe un número nuevo de esta secuencia.
+-- Los dispositivos piden "todo lo que cambió después de la versión N".
+CREATE SEQUENCE IF NOT EXISTS datos_version_seq;
+
+-- Datos de cada usuario, uno por "clave" del almacenamiento de la app
+-- (gastos, alarmas, plan_mejora, armario_prendas, ...). `valor` es el
+-- mismo JSON que la app guarda en el dispositivo; `null` = borrado.
+CREATE TABLE IF NOT EXISTS datos_usuario (
+  usuario_id     uuid   NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  clave          text   NOT NULL,
+  valor          jsonb,
+  version        bigint NOT NULL DEFAULT nextval('datos_version_seq'),
+  actualizado_en timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (usuario_id, clave)
+);
+CREATE INDEX IF NOT EXISTS datos_usuario_version ON datos_usuario (usuario_id, version);

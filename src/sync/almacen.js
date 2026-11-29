@@ -1,0 +1,98 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+// Reemplazo directo de AsyncStorage para los archivos de src/storage.
+// Guarda en el dispositivo igual que antes y, si la clave es de las que se
+// sincronizan, la marca como "pendiente de subir" a Neon. Así la app sigue
+// funcionando sin internet y sube los cambios cuando puede.
+
+// Claves que viajan entre dispositivos. Lo que NO está aquí se queda en el
+// dispositivo a propósito: el entreno en curso, el caché del clima, los
+// respaldos de migración y la fecha de limpieza de tareas.
+export const CLAVES_SINCRONIZADAS = new Set([
+  "perfil",
+  "gastos",
+  "alarmas",
+  "actividades",
+  "tareas",
+  "plan_mejora",
+  "gym_plantillas",
+  "gym_sesiones",
+  "armario_prendas",
+  "armario_favoritos",
+  "armario_historial",
+  "armario_valoraciones",
+  "armario_ajustes",
+]);
+
+const K_PENDIENTES = "__sync_pendientes";
+
+// { clave: contador }. El contador sube en cada escritura: al terminar una
+// subida solo se limpia la marca si nadie volvió a escribir mientras tanto.
+let pendientes = null;
+let alCambiar = () => {};
+
+async function cargarPendientes() {
+  if (!pendientes) {
+    const raw = await AsyncStorage.getItem(K_PENDIENTES);
+    pendientes = raw ? JSON.parse(raw) : {};
+  }
+  return pendientes;
+}
+
+async function marcar(claves) {
+  const p = await cargarPendientes();
+  let alguna = false;
+  for (const k of claves) {
+    if (!CLAVES_SINCRONIZADAS.has(k)) continue;
+    p[k] = (p[k] ?? 0) + 1;
+    alguna = true;
+  }
+  if (!alguna) return;
+  await AsyncStorage.setItem(K_PENDIENTES, JSON.stringify(p));
+  alCambiar();
+}
+
+/** El motor de sync se registra aquí para enterarse de cada escritura. */
+export function escucharCambios(fn) {
+  alCambiar = fn;
+}
+
+export async function leerPendientes() {
+  return { ...(await cargarPendientes()) };
+}
+
+/** Quita las marcas que se subieron, salvo que hayan vuelto a cambiar. */
+export async function limpiarPendientes(subidas) {
+  const p = await cargarPendientes();
+  for (const [k, contador] of Object.entries(subidas)) {
+    if (p[k] === contador) delete p[k];
+  }
+  await AsyncStorage.setItem(K_PENDIENTES, JSON.stringify(p));
+}
+
+export async function marcarPendientes(claves) {
+  await marcar(claves);
+}
+
+export async function borrarPendientes() {
+  pendientes = {};
+  await AsyncStorage.removeItem(K_PENDIENTES);
+}
+
+const almacen = {
+  getItem: (k) => AsyncStorage.getItem(k),
+  async setItem(k, v) {
+    await AsyncStorage.setItem(k, v);
+    await marcar([k]);
+  },
+  async removeItem(k) {
+    await AsyncStorage.removeItem(k);
+    await marcar([k]);
+  },
+  async multiRemove(claves) {
+    await AsyncStorage.multiRemove(claves);
+    await marcar(claves);
+  },
+};
+
+export default almacen;

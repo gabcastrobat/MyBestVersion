@@ -18,9 +18,12 @@ import {
   registrarUso,
   AJUSTES_INICIALES,
 } from "../storage/armario";
+import { useVersionDatos } from "../sync/sesion";
 
 /** Estado completo del Armario + acciones. */
 export function useArmario() {
+  // Sube cuando llegan datos de otro dispositivo → se vuelve a leer
+  const versionDatos = useVersionDatos();
   const [prendas, setPrendas] = useState([]);
   const [favoritos, setFavoritos] = useState([]);
   const [historial, setHistorial] = useState([]);
@@ -32,6 +35,8 @@ export function useArmario() {
 
   useFocusEffect(
     useCallback(() => {
+      // Liga esta recarga a `versionDatos`: se repite cuando llegan datos de la nube
+      if (versionDatos < 0) return;
       let activo = true;
       Promise.all([getPrendas(), getFavoritos(), getHistorial(), getValoraciones(), getAjustes()]).then(
         ([p, f, h, v, a]) => {
@@ -47,7 +52,7 @@ export function useArmario() {
       return () => {
         activo = false;
       };
-    }, []),
+    }, [versionDatos]),
   );
 
   const ciudadClave = ajustes.ciudad ? `${ajustes.ciudad.lat},${ajustes.ciudad.lon}` : "";

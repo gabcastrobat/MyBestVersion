@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { colors } from "../src/constants/colors";
 import { useGimnasio } from "../src/hooks/useGimnasio";
+import { useKeyboardOverlap } from "../src/hooks/useKeyboardOverlap";
 import { iniciarEntreno, volumenSesion } from "../src/storage/gimnasio";
 
 function formatDuracion(seg) {
@@ -39,6 +40,7 @@ export default function GimnasioScreen() {
     agregarPlantilla,
     eliminarPlantilla,
   } = useGimnasio();
+  const teclado = useKeyboardOverlap();
 
   // Formulario de nueva rutina de gym
   const [modalVisible, setModalVisible] = useState(false);
@@ -123,7 +125,11 @@ export default function GimnasioScreen() {
               <Text style={styles.enCursoTitulo}>Continuar entreno</Text>
               <Text style={styles.enCursoSub}>{enCurso.nombre}</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color={colors.background} />
+            <Ionicons
+              name="chevron-forward"
+              size={20}
+              color={colors.background}
+            />
           </TouchableOpacity>
         )}
 
@@ -152,9 +158,14 @@ export default function GimnasioScreen() {
         </View>
         {plantillas.length === 0 ? (
           <View style={styles.emptyBox}>
-            <Ionicons name="barbell-outline" size={36} color={colors.textMuted} />
+            <Ionicons
+              name="barbell-outline"
+              size={36}
+              color={colors.textMuted}
+            />
             <Text style={styles.emptyText}>
-              Crea tu primera rutina (ej: &quot;Pierna&quot;) con sus ejercicios.
+              Crea tu primera rutina (ej: &quot;Pierna&quot;) con sus
+              ejercicios.
             </Text>
           </View>
         ) : (
@@ -173,7 +184,11 @@ export default function GimnasioScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={`Eliminar rutina ${p.nombre}`}
               >
-                <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
+                <Ionicons
+                  name="trash-outline"
+                  size={18}
+                  color={colors.textMuted}
+                />
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.empezarBtn}
@@ -219,7 +234,8 @@ export default function GimnasioScreen() {
               <Text style={styles.cardSub}>
                 {formatDuracion(s.duracionSeg)} ·{" "}
                 {Math.round(volumenSesion(s)).toLocaleString("es-CO")} kg ·{" "}
-                {s.ejercicios.reduce((acc, e) => acc + e.series.length, 0)} series
+                {s.ejercicios.reduce((acc, e) => acc + e.series.length, 0)}{" "}
+                series
               </Text>
               {s.ejercicios.map((e, i) => (
                 <Text key={`${e.nombre}-${i}`} style={styles.sesionEjercicio}>
@@ -239,60 +255,65 @@ export default function GimnasioScreen() {
         animationType="slide"
         onRequestClose={() => setModalVisible(false)}
       >
-        <View style={styles.modalOverlay}>
+        <View
+          style={[styles.modalOverlay, { paddingBottom: teclado.overlap }]}
+          onLayout={teclado.onLayout}
+        >
           <View style={styles.modal}>
-            <Text style={styles.modalTitulo}>Nueva rutina de gym</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Nombre (ej: Pierna)"
-              placeholderTextColor={colors.textMuted}
-              value={nombre}
-              onChangeText={setNombre}
-            />
-            <Text style={styles.label}>Ejercicios</Text>
-            {ejercicios.map((e, i) => (
-              <View key={`${e}-${i}`} style={styles.ejercicioItem}>
-                <Text style={styles.ejercicioTexto}>
-                  {i + 1}. {e}
-                </Text>
+            <ScrollView keyboardShouldPersistTaps="handled">
+              <Text style={styles.modalTitulo}>Nueva rutina de gym</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Nombre (ej: Pierna)"
+                placeholderTextColor={colors.textMuted}
+                value={nombre}
+                onChangeText={setNombre}
+              />
+              <Text style={styles.label}>Ejercicios</Text>
+              {ejercicios.map((e, i) => (
+                <View key={`${e}-${i}`} style={styles.ejercicioItem}>
+                  <Text style={styles.ejercicioTexto}>
+                    {i + 1}. {e}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() =>
+                      setEjercicios((prev) => prev.filter((_, j) => j !== i))
+                    }
+                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Quitar ejercicio ${e}`}
+                  >
+                    <Ionicons name="close" size={18} color={colors.textMuted} />
+                  </TouchableOpacity>
+                </View>
+              ))}
+              <View style={styles.agregarRow}>
+                <TextInput
+                  style={[styles.input, { flex: 1, marginBottom: 0 }]}
+                  placeholder="Ej: Sentadilla"
+                  placeholderTextColor={colors.textMuted}
+                  value={ejercicioTexto}
+                  onChangeText={setEjercicioTexto}
+                  onSubmitEditing={agregarEjercicioALista}
+                  returnKeyType="done"
+                />
                 <TouchableOpacity
-                  onPress={() =>
-                    setEjercicios((prev) => prev.filter((_, j) => j !== i))
-                  }
-                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  style={styles.masBtn}
+                  onPress={agregarEjercicioALista}
                   accessibilityRole="button"
-                  accessibilityLabel={`Quitar ejercicio ${e}`}
+                  accessibilityLabel="Agregar ejercicio a la lista"
                 >
-                  <Ionicons name="close" size={18} color={colors.textMuted} />
+                  <Ionicons name="add" size={22} color={colors.background} />
                 </TouchableOpacity>
               </View>
-            ))}
-            <View style={styles.agregarRow}>
-              <TextInput
-                style={[styles.input, { flex: 1, marginBottom: 0 }]}
-                placeholder="Ej: Sentadilla"
-                placeholderTextColor={colors.textMuted}
-                value={ejercicioTexto}
-                onChangeText={setEjercicioTexto}
-                onSubmitEditing={agregarEjercicioALista}
-                returnKeyType="done"
-              />
-              <TouchableOpacity
-                style={styles.masBtn}
-                onPress={agregarEjercicioALista}
-                accessibilityRole="button"
-                accessibilityLabel="Agregar ejercicio a la lista"
-              >
-                <Ionicons name="add" size={22} color={colors.background} />
+              {error ? <Text style={styles.error}>{error}</Text> : null}
+              <TouchableOpacity style={styles.boton} onPress={handleGuardar}>
+                <Text style={styles.botonText}>Guardar rutina</Text>
               </TouchableOpacity>
-            </View>
-            {error ? <Text style={styles.error}>{error}</Text> : null}
-            <TouchableOpacity style={styles.boton} onPress={handleGuardar}>
-              <Text style={styles.botonText}>Guardar rutina</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setModalVisible(false)}>
-              <Text style={styles.cancelar}>Cancelar</Text>
-            </TouchableOpacity>
+              <TouchableOpacity onPress={() => setModalVisible(false)}>
+                <Text style={styles.cancelar}>Cancelar</Text>
+              </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -339,7 +360,12 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     marginTop: 4,
   },
-  link: { color: colors.success, fontSize: 14, fontWeight: "600", marginBottom: 10 },
+  link: {
+    color: colors.success,
+    fontSize: 14,
+    fontWeight: "600",
+    marginBottom: 10,
+  },
 
   statsRow: { flexDirection: "row", gap: 10, marginBottom: 24 },
   stat: {
@@ -405,7 +431,11 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   sesionHeader: { flexDirection: "row", justifyContent: "space-between" },
-  sesionFecha: { color: colors.textSecondary, fontSize: 12, textTransform: "capitalize" },
+  sesionFecha: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    textTransform: "capitalize",
+  },
   sesionEjercicio: { color: colors.textMuted, fontSize: 12, marginTop: 4 },
 
   modalOverlay: {
@@ -419,8 +449,14 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 24,
     padding: 24,
     maxHeight: "85%",
+    flexShrink: 1,
   },
-  modalTitulo: { fontSize: 18, fontWeight: "700", color: colors.text, marginBottom: 16 },
+  modalTitulo: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: colors.text,
+    marginBottom: 16,
+  },
   input: {
     backgroundColor: colors.input,
     color: colors.text,
