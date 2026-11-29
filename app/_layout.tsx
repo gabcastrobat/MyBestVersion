@@ -9,7 +9,7 @@ import { pedirPermisos } from "../src/storage/notificaciones";
 import { reprogramarAlarmas } from "../src/storage/programadorAlarmas";
 
 // Las 5 pestañas visibles, en el orden en que aparecen en la barra.
-// Lo demás (Plan, Gym, Alarmas, Gastos, Perfil) se llega desde "Más".
+// Lo demás (Plan, Gym, Alarmas, Gastos, Armario, Perfil) se llega desde "Más".
 const PESTANAS = [
   { name: "index", title: "Hoy", icon: "today-outline" },
   // La ruta se sigue llamando "rutinas" (las notificaciones guardadas apuntan ahí)
@@ -27,6 +27,7 @@ const OCULTAS = [
   { name: "gimnasio", title: "Gym", atras: true },
   { name: "alarmas", title: "Alarmas", atras: true },
   { name: "gastos", title: "Gastos", atras: true },
+  { name: "armario", title: "Armario", atras: true },
   { name: "perfil", title: "Perfil", atras: true },
   { name: "entreno", title: "Entreno en curso", atras: false },
 ];
