@@ -1,4 +1,5 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+// Igual que AsyncStorage, pero además sincroniza con la nube (ver sync/almacen.js)
+import AsyncStorage from "../sync/almacen";
 import { AREAS, MAX_ANCLAS, PLAN_INICIAL } from "../constants/planMejora";
 import { diaAnterior, diasDeLaSemana, hoy, inicioSemana } from "../utils/fechas";
 import {

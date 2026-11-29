@@ -34,11 +34,16 @@
       ]
     },
     "web": {
-      "output": "static",
+      "output": "server",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
-      "expo-router",
+      [
+        "expo-router",
+        {
+          "origin": "https://mybestversion.expo.app"
+        }
+      ],
       [
         "expo-splash-screen",
         {
@@ -74,7 +79,8 @@
         }
       ],
       "react-native-notify-kit",
-      "expo-asset"
+      "expo-asset",
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

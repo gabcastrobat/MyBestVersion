@@ -8,14 +8,19 @@ import {
   toggleTarea,
   updateTarea,
 } from "../storage/tareas";
+import { useVersionDatos } from "../sync/sesion";
 
 export function useTareas() {
+  // Sube cuando llegan datos de otro dispositivo → se vuelve a leer
+  const versionDatos = useVersionDatos();
   const [tareas, setTareas] = useState([]);
   const [cargando, setCargando] = useState(true);
 
   // useFocusEffect (no useEffect): recarga cada vez que el tab gana foco
   useFocusEffect(
     useCallback(() => {
+      // Liga esta recarga a `versionDatos`: se repite cuando llegan datos de la nube
+      if (versionDatos < 0) return;
       let activo = true;
       (async () => {
         await resetDiarioSiNecesario();
@@ -28,7 +33,7 @@ export function useTareas() {
       return () => {
         activo = false;
       };
-    }, []),
+    }, [versionDatos]),
   );
 
   async function agregar(tarea) {

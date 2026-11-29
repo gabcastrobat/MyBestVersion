@@ -8,10 +8,13 @@ import {
   getSesiones,
   savePlantilla,
 } from "../storage/gimnasio";
+import { useVersionDatos } from "../sync/sesion";
 
 // Todo lo que necesita la pestaña Gimnasio: plantillas, historial,
 // estadísticas y si hay un entreno sin terminar.
 export function useGimnasio() {
+  // Sube cuando llegan datos de otro dispositivo → se vuelve a leer
+  const versionDatos = useVersionDatos();
   const [plantillas, setPlantillas] = useState([]);
   const [sesiones, setSesiones] = useState([]);
   const [enCurso, setEnCurso] = useState(null);
@@ -19,6 +22,8 @@ export function useGimnasio() {
 
   useFocusEffect(
     useCallback(() => {
+      // Liga esta recarga a `versionDatos`: se repite cuando llegan datos de la nube
+      if (versionDatos < 0) return;
       let activo = true;
       Promise.all([getPlantillas(), getSesiones(), getEntrenoEnCurso()]).then(
         ([p, s, e]) => {
@@ -32,7 +37,7 @@ export function useGimnasio() {
       return () => {
         activo = false;
       };
-    }, []),
+    }, [versionDatos]),
   );
 
   async function agregarPlantilla(datos) {

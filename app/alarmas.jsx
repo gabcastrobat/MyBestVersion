@@ -4,9 +4,7 @@ import { useState } from "react";
 import {
   Alert,
   FlatList,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   ScrollView,
   StyleSheet,
   Switch,
@@ -16,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { colors } from "../src/constants/colors";
+import { useKeyboardOverlap } from "../src/hooks/useKeyboardOverlap";
 import { useAlarmas } from "../src/hooks/useAlarmas";
 import {
   DESAFIOS,
@@ -51,7 +50,7 @@ const AVISOS_PERMISOS = [
   {
     clave: "bateria",
     titulo: "Ahorro de batería activo",
-    texto: "Elige \"Sin restricciones\" para que Android no duerma la app.",
+    texto: 'Elige "Sin restricciones" para que Android no duerma la app.',
   },
 ];
 
@@ -61,9 +60,18 @@ function textoDesafio(alarma) {
 }
 
 export default function AlarmasScreen() {
-  const { alarmas, permisos, cargando, agregar, editar, alternar, eliminar, abrirAjuste } =
-    useAlarmas();
+  const {
+    alarmas,
+    permisos,
+    cargando,
+    agregar,
+    editar,
+    alternar,
+    eliminar,
+    abrirAjuste,
+  } = useAlarmas();
   const [modalVisible, setModalVisible] = useState(false);
+  const teclado = useKeyboardOverlap();
   const [editandoId, setEditandoId] = useState(null);
   const [form, setForm] = useState(FORM_VACIO);
   const [showPicker, setShowPicker] = useState(false);
@@ -97,13 +105,19 @@ export default function AlarmasScreen() {
   function toggleDia(dia) {
     campo(
       "dias",
-      form.dias.includes(dia) ? form.dias.filter((d) => d !== dia) : [...form.dias, dia],
+      form.dias.includes(dia)
+        ? form.dias.filter((d) => d !== dia)
+        : [...form.dias, dia],
     );
   }
 
   // Al cambiar de desafío se pone su cantidad típica (15 sentadillas ≠ 15 s de plancha)
   function elegirDesafio(clave) {
-    setForm((f) => ({ ...f, desafio: clave, cantidad: String(DESAFIOS[clave].porDefecto) }));
+    setForm((f) => ({
+      ...f,
+      desafio: clave,
+      cantidad: String(DESAFIOS[clave].porDefecto),
+    }));
   }
 
   async function handleGuardar() {
@@ -136,7 +150,11 @@ export default function AlarmasScreen() {
   }
 
   async function handleProbar() {
-    await probarAlarma({ ...form, id: editandoId ?? "prueba", cantidad: Number(form.cantidad) || 0 });
+    await probarAlarma({
+      ...form,
+      id: editandoId ?? "prueba",
+      cantidad: Number(form.cantidad) || 0,
+    });
     Alert.alert(
       "Prueba programada",
       "Sonará en 10 segundos. Bloquea el celular para ver cómo aparece.",
@@ -145,7 +163,9 @@ export default function AlarmasScreen() {
 
   if (cargando) return <View style={styles.container} />;
 
-  const avisos = permisos ? AVISOS_PERMISOS.filter((a) => !permisos[a.clave]) : [];
+  const avisos = permisos
+    ? AVISOS_PERMISOS.filter((a) => !permisos[a.clave])
+    : [];
 
   // La alarma activa que va a sonar antes
   const ahora = new Date();
@@ -172,7 +192,11 @@ export default function AlarmasScreen() {
                 style={styles.aviso}
                 onPress={() => abrirAjuste(a.clave)}
               >
-                <Ionicons name="warning-outline" size={20} color={colors.warning} />
+                <Ionicons
+                  name="warning-outline"
+                  size={20}
+                  color={colors.warning}
+                />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.avisoTitulo}>{a.titulo}</Text>
                   <Text style={styles.avisoTexto}>{a.texto}</Text>
@@ -247,9 +271,9 @@ export default function AlarmasScreen() {
         transparent
         onRequestClose={() => setModalVisible(false)}
       >
-        <KeyboardAvoidingView
-          style={styles.modalFondo}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        <View
+          style={[styles.modalFondo, { paddingBottom: teclado.overlap }]}
+          onLayout={teclado.onLayout}
         >
           <View style={styles.modal}>
             <ScrollView keyboardShouldPersistTaps="handled">
@@ -259,8 +283,12 @@ export default function AlarmasScreen() {
 
               {/* Hora */}
               <TouchableOpacity onPress={() => setShowPicker(true)}>
-                <Text style={styles.horaGrande}>{textoHora(form.hora, form.minuto)}</Text>
-                <Text style={styles.ayudaCentro}>Toca para cambiar la hora</Text>
+                <Text style={styles.horaGrande}>
+                  {textoHora(form.hora, form.minuto)}
+                </Text>
+                <Text style={styles.ayudaCentro}>
+                  Toca para cambiar la hora
+                </Text>
               </TouchableOpacity>
               {showPicker && (
                 <DateTimePicker
@@ -271,7 +299,11 @@ export default function AlarmasScreen() {
                     setShowPicker(false);
                     // "set" = el usuario confirmó; "dismissed" = canceló
                     if (event.type === "set" && fecha) {
-                      setForm((f) => ({ ...f, hora: fecha.getHours(), minuto: fecha.getMinutes() }));
+                      setForm((f) => ({
+                        ...f,
+                        hora: fecha.getHours(),
+                        minuto: fecha.getMinutes(),
+                      }));
                     }
                   }}
                 />
@@ -288,7 +320,9 @@ export default function AlarmasScreen() {
                       style={[styles.dia, on && styles.diaOn]}
                       onPress={() => toggleDia(dia)}
                     >
-                      <Text style={[styles.diaTexto, on && styles.diaTextoOn]}>{corto}</Text>
+                      <Text style={[styles.diaTexto, on && styles.diaTextoOn]}>
+                        {corto}
+                      </Text>
                     </TouchableOpacity>
                   );
                 })}
@@ -307,21 +341,27 @@ export default function AlarmasScreen() {
                       onPress={() => elegirDesafio(clave)}
                     >
                       <Text style={styles.desafioIcono}>{d.icono}</Text>
-                      <Text style={[styles.desafioTexto, on && styles.diaTextoOn]}>{d.label}</Text>
+                      <Text
+                        style={[styles.desafioTexto, on && styles.diaTextoOn]}
+                      >
+                        {d.label}
+                      </Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
 
               <Text style={styles.label}>
-                {desafioForm.unidad === "seg" ? "Segundos" : "Repeticiones"} ({desafioForm.min}–
-                {desafioForm.max})
+                {desafioForm.unidad === "seg" ? "Segundos" : "Repeticiones"} (
+                {desafioForm.min}–{desafioForm.max})
               </Text>
               <TextInput
                 style={styles.input}
                 keyboardType="number-pad"
                 value={form.cantidad}
-                onChangeText={(v) => campo("cantidad", v.replace(/[^0-9]/g, ""))}
+                onChangeText={(v) =>
+                  campo("cantidad", v.replace(/[^0-9]/g, ""))
+                }
               />
 
               <Text style={styles.label}>Etiqueta (opcional)</Text>
@@ -342,19 +382,41 @@ export default function AlarmasScreen() {
                 disabled={guardando}
               >
                 <Text style={styles.botonText}>
-                  {guardando ? "Guardando..." : editandoId ? "Guardar cambios" : "Crear alarma"}
+                  {guardando
+                    ? "Guardando..."
+                    : editandoId
+                      ? "Guardar cambios"
+                      : "Crear alarma"}
                 </Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={styles.secundario} onPress={handleProbar}>
-                <Ionicons name="play-outline" size={16} color={colors.textSecondary} />
-                <Text style={styles.secundarioTexto}>Probar (suena en 10 s)</Text>
+              <TouchableOpacity
+                style={styles.secundario}
+                onPress={handleProbar}
+              >
+                <Ionicons
+                  name="play-outline"
+                  size={16}
+                  color={colors.textSecondary}
+                />
+                <Text style={styles.secundarioTexto}>
+                  Probar (suena en 10 s)
+                </Text>
               </TouchableOpacity>
 
               {editandoId && (
-                <TouchableOpacity style={styles.secundario} onPress={handleEliminar}>
-                  <Ionicons name="trash-outline" size={16} color={colors.danger} />
-                  <Text style={[styles.secundarioTexto, { color: colors.danger }]}>
+                <TouchableOpacity
+                  style={styles.secundario}
+                  onPress={handleEliminar}
+                >
+                  <Ionicons
+                    name="trash-outline"
+                    size={16}
+                    color={colors.danger}
+                  />
+                  <Text
+                    style={[styles.secundarioTexto, { color: colors.danger }]}
+                  >
                     Eliminar alarma
                   </Text>
                 </TouchableOpacity>
@@ -365,7 +427,7 @@ export default function AlarmasScreen() {
               </TouchableOpacity>
             </ScrollView>
           </View>
-        </KeyboardAvoidingView>
+        </View>
       </Modal>
     </View>
   );
@@ -392,7 +454,12 @@ const styles = StyleSheet.create({
 
   resumen: { marginBottom: 14, marginTop: 4 },
   resumenLabel: { color: colors.textSecondary, fontSize: 12 },
-  resumenTexto: { color: colors.text, fontSize: 16, fontWeight: "600", marginTop: 2 },
+  resumenTexto: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: "600",
+    marginTop: 2,
+  },
 
   card: {
     flexDirection: "row",
@@ -436,15 +503,25 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
 
-  modalFondo: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.6)" },
+  modalFondo: {
+    flex: 1,
+    justifyContent: "flex-end",
+    backgroundColor: "rgba(0,0,0,0.6)",
+  },
   modal: {
     backgroundColor: colors.card,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 20,
     maxHeight: "92%",
+    flexShrink: 1,
   },
-  modalTitulo: { color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 8 },
+  modalTitulo: {
+    color: colors.text,
+    fontSize: 18,
+    fontWeight: "700",
+    marginBottom: 8,
+  },
   horaGrande: {
     color: colors.text,
     fontSize: 56,
@@ -452,7 +529,12 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   ayudaCentro: { color: colors.textMuted, fontSize: 12, textAlign: "center" },
-  label: { color: colors.textSecondary, fontSize: 13, marginTop: 16, marginBottom: 8 },
+  label: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    marginTop: 16,
+    marginBottom: 8,
+  },
   ayuda: { color: colors.textMuted, fontSize: 12, marginTop: 6 },
 
   diasRow: { flexDirection: "row", justifyContent: "space-between" },
@@ -478,7 +560,12 @@ const styles = StyleSheet.create({
   },
   desafioOn: { backgroundColor: colors.success },
   desafioIcono: { fontSize: 22 },
-  desafioTexto: { color: colors.textSecondary, fontSize: 12, marginTop: 4, fontWeight: "600" },
+  desafioTexto: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    marginTop: 4,
+    fontWeight: "600",
+  },
 
   input: {
     backgroundColor: colors.input,
@@ -506,5 +593,9 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   secundarioTexto: { color: colors.textSecondary, fontSize: 14 },
-  cancelar: { color: colors.textMuted, textAlign: "center", paddingVertical: 10 },
+  cancelar: {
+    color: colors.textMuted,
+    textAlign: "center",
+    paddingVertical: 10,
+  },
 });

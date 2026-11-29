@@ -3,9 +3,8 @@ import { useState } from "react";
 import {
   Alert,
   FlatList,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -14,6 +13,7 @@ import {
 } from "react-native";
 import { GastosPorCategoria } from "../src/components/GastosPorCategoria";
 import { colors } from "../src/constants/colors.js";
+import { useKeyboardOverlap } from "../src/hooks/useKeyboardOverlap";
 import { useGastos } from "../src/hooks/useGastos";
 import { inicioSemana } from "../src/utils/fechas";
 
@@ -85,6 +85,7 @@ function esMismoMes(fecha) {
 export default function GastosScreen() {
   const { gastos, agregar, eliminar } = useGastos();
   const [modalVisible, setModalVisible] = useState(false);
+  const teclado = useKeyboardOverlap();
   const [descripcion, setDescripcion] = useState("");
   const [monto, setMonto] = useState("");
   const [categoria, setCategoria] = useState("Comida");
@@ -92,9 +93,7 @@ export default function GastosScreen() {
   const [error, setError] = useState("");
 
   // Acepta "15.000", "15000" o "15000,50"
-  const montoNumero = parseFloat(
-    monto.replace(/\./g, "").replace(",", "."),
-  );
+  const montoNumero = parseFloat(monto.replace(/\./g, "").replace(",", "."));
   const montoValido = Number.isFinite(montoNumero) && montoNumero > 0;
 
   function abrirModal() {
@@ -115,7 +114,11 @@ export default function GastosScreen() {
       return;
     }
     try {
-      await agregar({ descripcion: descripcion.trim(), monto: montoNumero, categoria });
+      await agregar({
+        descripcion: descripcion.trim(),
+        monto: montoNumero,
+        categoria,
+      });
       setModalVisible(false);
     } catch (e) {
       setError(e.message || "No se pudo guardar el gasto");
@@ -125,14 +128,18 @@ export default function GastosScreen() {
   // Borrar un gasto no se puede deshacer: se confirma antes
   function handleEliminar(gasto) {
     const monto = (Number(gasto.monto) || 0).toLocaleString("es-CO");
-    Alert.alert("Eliminar gasto", `¿Borrar "${gasto.descripcion}" por $${monto}?`, [
-      { text: "Cancelar", style: "cancel" },
-      {
-        text: "Eliminar",
-        style: "destructive",
-        onPress: () => eliminar(gasto.id),
-      },
-    ]);
+    Alert.alert(
+      "Eliminar gasto",
+      `¿Borrar "${gasto.descripcion}" por $${monto}?`,
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Eliminar",
+          style: "destructive",
+          onPress: () => eliminar(gasto.id),
+        },
+      ],
+    );
   }
 
   const hoy = new Date();
@@ -144,7 +151,10 @@ export default function GastosScreen() {
     return true;
   });
 
-  const total = gastosFiltrados.reduce((sum, g) => sum + (Number(g.monto) || 0), 0);
+  const total = gastosFiltrados.reduce(
+    (sum, g) => sum + (Number(g.monto) || 0),
+    0,
+  );
   const categorias = Object.keys(categoriaConfig);
 
   return (
@@ -179,9 +189,7 @@ export default function GastosScreen() {
         ListHeaderComponent={
           <>
             <View style={styles.totalCard}>
-              <Text style={styles.totalLabel}>
-                Total {vista.toLowerCase()}
-              </Text>
+              <Text style={styles.totalLabel}>Total {vista.toLowerCase()}</Text>
               <Text style={styles.totalMonto}>
                 ${total.toLocaleString("es-CO")}
               </Text>
@@ -259,88 +267,90 @@ export default function GastosScreen() {
         animationType="slide"
         onRequestClose={() => setModalVisible(false)}
       >
-        <KeyboardAvoidingView
-          style={styles.modalOverlay}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        <View
+          style={[styles.modalOverlay, { paddingBottom: teclado.overlap }]}
+          onLayout={teclado.onLayout}
         >
           <View style={styles.modal}>
-            <Text style={styles.modalTitulo}>Nuevo Gasto</Text>
+            <ScrollView keyboardShouldPersistTaps="handled">
+              <Text style={styles.modalTitulo}>Nuevo Gasto</Text>
 
-            <TextInput
-              style={styles.input}
-              placeholder="¿En qué gastaste?"
-              placeholderTextColor={colors.textMuted}
-              accessibilityLabel="Descripción del gasto"
-              value={descripcion}
-              onChangeText={(t) => {
-                setDescripcion(t);
-                if (error) setError("");
-              }}
-            />
+              <TextInput
+                style={styles.input}
+                placeholder="¿En qué gastaste?"
+                placeholderTextColor={colors.textMuted}
+                accessibilityLabel="Descripción del gasto"
+                value={descripcion}
+                onChangeText={(t) => {
+                  setDescripcion(t);
+                  if (error) setError("");
+                }}
+              />
 
-            <TextInput
-              style={styles.input}
-              placeholder="Monto ($)"
-              placeholderTextColor={colors.textMuted}
-              accessibilityLabel="Monto en pesos"
-              value={monto}
-              onChangeText={(t) => {
-                setMonto(t);
-                if (error) setError("");
-              }}
-              keyboardType="numeric"
-            />
-            {error ? <Text style={styles.error}>{error}</Text> : null}
+              <TextInput
+                style={styles.input}
+                placeholder="Monto ($)"
+                placeholderTextColor={colors.textMuted}
+                accessibilityLabel="Monto en pesos"
+                value={monto}
+                onChangeText={(t) => {
+                  setMonto(t);
+                  if (error) setError("");
+                }}
+                keyboardType="numeric"
+              />
+              {error ? <Text style={styles.error}>{error}</Text> : null}
 
-            <Text style={styles.label}>Categoría</Text>
-            <View style={styles.categoriasGrid}>
-              {categorias.map((c) => {
-                const cfg = categoriaConfig[c];
-                const activa = categoria === c;
-                return (
-                  <TouchableOpacity
-                    key={c}
-                    style={[
-                      styles.categoriaBtn,
-                      activa && {
-                        backgroundColor: cfg.color + "33",
-                        borderColor: cfg.color,
-                      },
-                    ]}
-                    onPress={() => setCategoria(c)}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: activa }}
-                  >
-                    <Ionicons
-                      name={cfg.icon}
-                      size={16}
-                      color={activa ? cfg.color : colors.textMuted}
-                    />
-                    <Text
+              <Text style={styles.label}>Categoría</Text>
+              <View style={styles.categoriasGrid}>
+                {categorias.map((c) => {
+                  const cfg = categoriaConfig[c];
+                  const activa = categoria === c;
+                  return (
+                    <TouchableOpacity
+                      key={c}
                       style={[
-                        styles.categoriaBtnText,
-                        activa && { color: cfg.color },
+                        styles.categoriaBtn,
+                        activa && {
+                          backgroundColor: cfg.color + "33",
+                          borderColor: cfg.color,
+                        },
                       ]}
+                      onPress={() => setCategoria(c)}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: activa }}
                     >
-                      {c}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+                      <Ionicons
+                        name={cfg.icon}
+                        size={16}
+                        color={activa ? cfg.color : colors.textMuted}
+                      />
+                      <Text
+                        style={[
+                          styles.categoriaBtnText,
+                          activa && { color: cfg.color },
+                        ]}
+                      >
+                        {c}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
 
-            <TouchableOpacity
-              style={styles.boton}
-              onPress={handleAgregar}
-              accessibilityRole="button"
-            >
-              <Text style={styles.botonText}>Guardar gasto</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setModalVisible(false)}>
-              <Text style={styles.cancelar}>Cancelar</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.boton}
+                onPress={handleAgregar}
+                accessibilityRole="button"
+              >
+                <Text style={styles.botonText}>Guardar gasto</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setModalVisible(false)}>
+                <Text style={styles.cancelar}>Cancelar</Text>
+              </TouchableOpacity>
+            </ScrollView>
           </View>
-        </KeyboardAvoidingView>
+        </View>
       </Modal>
     </View>
   );
@@ -417,7 +427,12 @@ const styles = StyleSheet.create({
   cardMeta: { fontSize: 12, color: colors.textSecondary },
   cardMonto: { fontSize: 16, fontWeight: "700", color: colors.text },
   deleteBtn: { padding: 10 },
-  error: { color: colors.danger, fontSize: 13, marginTop: -6, marginBottom: 10 },
+  error: {
+    color: colors.danger,
+    fontSize: 13,
+    marginTop: -6,
+    marginBottom: 10,
+  },
 
   fab: {
     position: "absolute",
@@ -444,6 +459,8 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 24,
+    maxHeight: "92%",
+    flexShrink: 1,
   },
   modalTitulo: {
     fontSize: 18,

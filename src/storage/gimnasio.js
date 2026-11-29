@@ -1,4 +1,5 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+// Igual que AsyncStorage, pero además sincroniza con la nube (ver sync/almacen.js)
+import AsyncStorage from "../sync/almacen";
 import { fechaLocal, hoy, sumarDias } from "../utils/fechas";
 import { registrarActividad } from "./actividades";
 

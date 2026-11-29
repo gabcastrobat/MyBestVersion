@@ -1,0 +1,170 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+  borrarPendientes,
+  CLAVES_SINCRONIZADAS,
+  escucharCambios,
+  leerPendientes,
+  limpiarPendientes,
+  marcarPendientes,
+} from "./almacen";
+import { llamar } from "./api";
+
+// Motor de sincronización con Neon.
+//
+// Regla simple: cada clave (gastos, alarmas, ...) viaja completa. Gana la
+// última escritura que llega al servidor. Si este dispositivo tiene un cambio
+// sin subir, NO se pisa con lo que baja: primero se sube y listo.
+
+const K_CURSOR = "__sync_version"; // última versión del servidor ya aplicada
+const K_USUARIO = "__sync_usuario"; // dueño de los datos guardados aquí
+const LOTE = 50;
+const ESPERA_SUBIDA_MS = 2000;
+
+let token = null;
+let usuarioId = null;
+let alBajar = () => {};
+let alExpirar = () => {};
+let enCurso = null;
+let otraVez = false;
+let temporizador = null;
+// Versiones que este dispositivo acaba de subir: al bajarlas de vuelta no
+// cuentan como cambio (evita recargar pantallas por nada).
+const subidasPropias = {};
+
+escucharCambios(() => {
+  if (!token) return;
+  clearTimeout(temporizador);
+  temporizador = setTimeout(sincronizar, ESPERA_SUBIDA_MS);
+});
+
+export function configurarSync(opciones) {
+  token = opciones.token;
+  usuarioId = opciones.usuarioId;
+  alBajar = opciones.alBajar ?? (() => {});
+  alExpirar = opciones.alExpirar ?? (() => {});
+}
+
+export function detenerSync() {
+  token = null;
+  usuarioId = null;
+  clearTimeout(temporizador);
+}
+
+function parsear(raw) {
+  if (raw == null) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+}
+
+async function subir() {
+  const pendientes = await leerPendientes();
+  const claves = Object.keys(pendientes);
+  for (let i = 0; i < claves.length; i += LOTE) {
+    const lote = claves.slice(i, i + LOTE);
+    const valores = await AsyncStorage.multiGet(lote);
+    const { versiones } = await llamar("/sync", {
+      metodo: "POST",
+      token,
+      cuerpo: { cambios: valores.map(([clave, raw]) => ({ clave, valor: parsear(raw) })) },
+    });
+    Object.assign(subidasPropias, versiones);
+    await limpiarPendientes(Object.fromEntries(lote.map((k) => [k, pendientes[k]])));
+  }
+}
+
+/** Aplica lo que cambió en la nube. Devuelve las claves que cambiaron aquí. */
+async function bajar({ desdeCero = false, respaldar = false } = {}) {
+  const desde = desdeCero ? 0 : Number((await AsyncStorage.getItem(K_CURSOR)) ?? 0);
+  const { cambios, version } = await llamar(`/sync?desde=${desde}`, { token });
+  const pendientes = desdeCero ? {} : await leerPendientes();
+  const cambiadas = [];
+
+  for (const { clave, valor, version: v } of cambios) {
+    if (!CLAVES_SINCRONIZADAS.has(clave) || pendientes[clave]) continue;
+    if (subidasPropias[clave] === v) continue;
+    const nuevo = valor == null ? null : JSON.stringify(valor);
+    const actual = await AsyncStorage.getItem(clave);
+    if (actual === nuevo) continue;
+    // Primera vez en este dispositivo: lo que había aquí se guarda aparte
+    if (respaldar && actual != null) await AsyncStorage.setItem(`respaldo_local_${clave}`, actual);
+    if (nuevo == null) await AsyncStorage.removeItem(clave);
+    else await AsyncStorage.setItem(clave, nuevo);
+    cambiadas.push(clave);
+  }
+  await AsyncStorage.setItem(K_CURSOR, String(version));
+  return { cambiadas, enLaNube: new Set(cambios.map((c) => c.clave)) };
+}
+
+/**
+ * Sube lo pendiente y baja lo nuevo. Nunca lanza: devuelve { ok, error }.
+ * Si ya hay una sincronización corriendo, se encadena otra al terminar.
+ */
+export function sincronizar() {
+  if (!token) return Promise.resolve({ ok: false });
+  if (enCurso) {
+    otraVez = true;
+    return enCurso;
+  }
+  enCurso = (async () => {
+    try {
+      const cambiadas = new Set(await prepararCuenta());
+      do {
+        otraVez = false;
+        await subir();
+        (await bajar()).cambiadas.forEach((k) => cambiadas.add(k));
+      } while (otraVez);
+      if (cambiadas.size) alBajar([...cambiadas]);
+      return { ok: true };
+    } catch (e) {
+      if (e?.status === 401) alExpirar();
+      else console.log("Sync:", e?.message);
+      return { ok: false, error: e };
+    } finally {
+      enCurso = null;
+    }
+  })();
+  return enCurso;
+}
+
+/**
+ * Primera vez de esta cuenta en el dispositivo: lo de la nube manda (lo local
+ * distinto queda en `respaldo_local_*`) y lo que solo existe aquí se sube.
+ * Corre al principio de cada sincronización hasta que sale bien, así un
+ * inicio de sesión cortado (sin internet) se completa en el siguiente intento
+ * y nunca se sube nada antes de haber bajado la nube. Devuelve las claves
+ * que cambiaron aquí.
+ */
+async function prepararCuenta() {
+  const previo = await AsyncStorage.getItem(K_USUARIO);
+  if (!usuarioId || previo === usuarioId) return [];
+  if (previo) await borrarDatosLocales();
+
+  const { cambiadas, enLaNube } = await bajar({ desdeCero: true, respaldar: true });
+  const locales = (await AsyncStorage.multiGet([...CLAVES_SINCRONIZADAS]))
+    .filter(([k, v]) => v != null && !enLaNube.has(k))
+    .map(([k]) => k);
+  await borrarPendientes();
+  await marcarPendientes(locales);
+  await AsyncStorage.setItem(K_USUARIO, usuarioId);
+  return cambiadas;
+}
+
+/** ¿Quedan cambios de este dispositivo sin subir? */
+export async function hayPendientes() {
+  return Object.keys(await leerPendientes()).length > 0;
+}
+
+/** Intenta subir lo pendiente; lanza si no se pudo. */
+export async function subirTodo() {
+  await prepararCuenta();
+  await subir();
+}
+
+/** Borra del dispositivo los datos de la cuenta (siguen en la nube). */
+export async function borrarDatosLocales() {
+  await AsyncStorage.multiRemove([...CLAVES_SINCRONIZADAS, K_CURSOR, K_USUARIO]);
+  await borrarPendientes();
+}
