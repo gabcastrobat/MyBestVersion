@@ -1,0 +1,283 @@
+{
+  "version": "0.1-borrador",
+  "estado": "BORRADOR SIN VALIDAR. Lo armó el desarrollador con bibliografía general de colorimetría; antes del lanzamiento lo valida una asesora de imagen (ver docs/PLAN_DESARROLLO.md §8.5).",
+  "validado_por": null,
+  "paletas": [
+    {
+      "estacion": "INVIERNO", "subtipo": "PROFUNDO", "nombre": "Invierno profundo",
+      "favorecedores": [
+        { "nombre": "Negro", "hex": "#000000" },
+        { "nombre": "Blanco puro", "hex": "#FFFFFF" },
+        { "nombre": "Burdeos", "hex": "#800020" },
+        { "nombre": "Verde esmeralda oscuro", "hex": "#046307" },
+        { "nombre": "Azul marino profundo", "hex": "#1B1F3B" },
+        { "nombre": "Rojo verdadero", "hex": "#C8102E" },
+        { "nombre": "Índigo", "hex": "#4B0082" },
+        { "nombre": "Gris carbón", "hex": "#36454F" },
+        { "nombre": "Fucsia oscuro", "hex": "#C2185B" },
+        { "nombre": "Azul zafiro", "hex": "#0F52BA" },
+        { "nombre": "Verde pino", "hex": "#01796F" },
+        { "nombre": "Chocolate frío", "hex": "#3B2F2F" }
+      ],
+      "evitar": [
+        { "nombre": "Camel", "hex": "#C19A6B" },
+        { "nombre": "Naranja", "hex": "#FFA500" },
+        { "nombre": "Mostaza", "hex": "#E1AD01" },
+        { "nombre": "Beige", "hex": "#F5F5DC" }
+      ]
+    },
+    {
+      "estacion": "INVIERNO", "subtipo": "FRIO", "nombre": "Invierno frío",
+      "favorecedores": [
+        { "nombre": "Blanco puro", "hex": "#FFFFFF" },
+        { "nombre": "Negro", "hex": "#000000" },
+        { "nombre": "Azul real", "hex": "#4169E1" },
+        { "nombre": "Rojo frambuesa", "hex": "#E30B5C" },
+        { "nombre": "Fucsia", "hex": "#D1006F" },
+        { "nombre": "Esmeralda", "hex": "#009B77" },
+        { "nombre": "Gris acero", "hex": "#71797E" },
+        { "nombre": "Azul hielo", "hex": "#D6ECF3" },
+        { "nombre": "Rosa hielo", "hex": "#F8D7E3" },
+        { "nombre": "Morado uva", "hex": "#6F2DA8" },
+        { "nombre": "Azul marino", "hex": "#000080" },
+        { "nombre": "Verde pino", "hex": "#01796F" }
+      ],
+      "evitar": [
+        { "nombre": "Naranja", "hex": "#FF8C00" },
+        { "nombre": "Dorado", "hex": "#D4AF37" },
+        { "nombre": "Café cálido", "hex": "#8B5A2B" },
+        { "nombre": "Camel", "hex": "#C19A6B" }
+      ]
+    },
+    {
+      "estacion": "INVIERNO", "subtipo": "BRILLANTE", "nombre": "Invierno brillante",
+      "favorecedores": [
+        { "nombre": "Blanco puro", "hex": "#FFFFFF" },
+        { "nombre": "Negro", "hex": "#000000" },
+        { "nombre": "Rojo intenso", "hex": "#E4002B" },
+        { "nombre": "Azul cobalto", "hex": "#0047AB" },
+        { "nombre": "Verde jade brillante", "hex": "#00A86B" },
+        { "nombre": "Fucsia brillante", "hex": "#FF0090" },
+        { "nombre": "Turquesa", "hex": "#00CED1" },
+        { "nombre": "Amarillo limón", "hex": "#FFF44F" },
+        { "nombre": "Violeta", "hex": "#8F00FF" },
+        { "nombre": "Rosa chicle", "hex": "#FF69B4" },
+        { "nombre": "Azul real", "hex": "#4169E1" },
+        { "nombre": "Gris carbón", "hex": "#36454F" }
+      ],
+      "evitar": [
+        { "nombre": "Caqui", "hex": "#C3B091" },
+        { "nombre": "Mostaza", "hex": "#E1AD01" },
+        { "nombre": "Gris topo", "hex": "#8B8589" },
+        { "nombre": "Marrón", "hex": "#964B00" }
+      ]
+    },
+    {
+      "estacion": "VERANO", "subtipo": "CLARO", "nombre": "Verano claro",
+      "favorecedores": [
+        { "nombre": "Azul cielo", "hex": "#87CEEB" },
+        { "nombre": "Rosa empolvado", "hex": "#F4C2C2" },
+        { "nombre": "Lavanda", "hex": "#E6E6FA" },
+        { "nombre": "Menta", "hex": "#AAF0D1" },
+        { "nombre": "Gris perla", "hex": "#DCDCDC" },
+        { "nombre": "Pervinca", "hex": "#CCCCFF" },
+        { "nombre": "Malva claro", "hex": "#E0B0FF" },
+        { "nombre": "Blanco roto frío", "hex": "#F8F8FF" },
+        { "nombre": "Aguamarina suave", "hex": "#B2DFDB" },
+        { "nombre": "Rosa frambuesa suave", "hex": "#E8A0BF" },
+        { "nombre": "Azul acero claro", "hex": "#B0C4DE" },
+        { "nombre": "Gris azulado", "hex": "#8A9BA8" }
+      ],
+      "evitar": [
+        { "nombre": "Negro", "hex": "#000000" },
+        { "nombre": "Naranja", "hex": "#FF8C00" },
+        { "nombre": "Café oscuro", "hex": "#4B3621" },
+        { "nombre": "Mostaza", "hex": "#E1AD01" }
+      ]
+    },
+    {
+      "estacion": "VERANO", "subtipo": "FRIO", "nombre": "Verano frío",
+      "favorecedores": [
+        { "nombre": "Azul polvo", "hex": "#B0E0E6" },
+        { "nombre": "Rosa frambuesa", "hex": "#E25098" },
+        { "nombre": "Azul marino suave", "hex": "#34495E" },
+        { "nombre": "Gris azulado", "hex": "#6E7F80" },
+        { "nombre": "Lavanda", "hex": "#B57EDC" },
+        { "nombre": "Verde agua", "hex": "#5F9EA0" },
+        { "nombre": "Ciruela", "hex": "#8E4585" },
+        { "nombre": "Rosa orquídea", "hex": "#E0B0D5" },
+        { "nombre": "Blanco suave", "hex": "#F5F5F5" },
+        { "nombre": "Azul acero", "hex": "#4682B4" },
+        { "nombre": "Burdeos frío", "hex": "#7B3F61" },
+        { "nombre": "Gris frío", "hex": "#8C92AC" }
+      ],
+      "evitar": [
+        { "nombre": "Naranja", "hex": "#FF8C00" },
+        { "nombre": "Amarillo dorado", "hex": "#FFC000" },
+        { "nombre": "Camel", "hex": "#C19A6B" },
+        { "nombre": "Negro", "hex": "#000000" }
+      ]
+    },
+    {
+      "estacion": "VERANO", "subtipo": "SUAVE", "nombre": "Verano suave",
+      "favorecedores": [
+        { "nombre": "Gris topo", "hex": "#8B8589" },
+        { "nombre": "Malva", "hex": "#915F6D" },
+        { "nombre": "Azul grisáceo", "hex": "#7393B3" },
+        { "nombre": "Verde salvia", "hex": "#9CAF88" },
+        { "nombre": "Rosa viejo", "hex": "#C08081" },
+        { "nombre": "Ciruela apagada", "hex": "#8E6C8A" },
+        { "nombre": "Denim", "hex": "#6F8FAF" },
+        { "nombre": "Marfil frío", "hex": "#F2F0E6" },
+        { "nombre": "Gris pizarra", "hex": "#708090" },
+        { "nombre": "Lavanda grisácea", "hex": "#BDB5D5" },
+        { "nombre": "Jade suave", "hex": "#7BA79D" },
+        { "nombre": "Burdeos apagado", "hex": "#7F4A5A" }
+      ],
+      "evitar": [
+        { "nombre": "Negro", "hex": "#000000" },
+        { "nombre": "Blanco puro", "hex": "#FFFFFF" },
+        { "nombre": "Naranja", "hex": "#FF8C00" },
+        { "nombre": "Fucsia", "hex": "#FF00FF" }
+      ]
+    },
+    {
+      "estacion": "OTONO", "subtipo": "PROFUNDO", "nombre": "Otoño profundo",
+      "favorecedores": [
+        { "nombre": "Chocolate", "hex": "#7B3F00" },
+        { "nombre": "Verde oliva oscuro", "hex": "#556B2F" },
+        { "nombre": "Granate cálido", "hex": "#800000" },
+        { "nombre": "Mostaza", "hex": "#E1AD01" },
+        { "nombre": "Terracota", "hex": "#E2725B" },
+        { "nombre": "Petróleo", "hex": "#005F6A" },
+        { "nombre": "Naranja quemado", "hex": "#CC5500" },
+        { "nombre": "Verde bosque", "hex": "#014421" },
+        { "nombre": "Berenjena", "hex": "#614051" },
+        { "nombre": "Camel", "hex": "#C19A6B" },
+        { "nombre": "Crema", "hex": "#FFFDD0" },
+        { "nombre": "Rojo tomate oscuro", "hex": "#C0392B" }
+      ],
+      "evitar": [
+        { "nombre": "Rosa pastel", "hex": "#FFD1DC" },
+        { "nombre": "Azul hielo", "hex": "#D6ECF3" },
+        { "nombre": "Gris plata", "hex": "#C0C0C0" },
+        { "nombre": "Fucsia", "hex": "#FF00FF" }
+      ]
+    },
+    {
+      "estacion": "OTONO", "subtipo": "CALIDO", "nombre": "Otoño cálido",
+      "favorecedores": [
+        { "nombre": "Naranja calabaza", "hex": "#FF7518" },
+        { "nombre": "Mostaza", "hex": "#E1AD01" },
+        { "nombre": "Oliva", "hex": "#808000" },
+        { "nombre": "Óxido", "hex": "#B7410E" },
+        { "nombre": "Camel", "hex": "#C19A6B" },
+        { "nombre": "Marrón cálido", "hex": "#8B4513" },
+        { "nombre": "Verde musgo", "hex": "#8A9A5B" },
+        { "nombre": "Dorado", "hex": "#D4AF37" },
+        { "nombre": "Terracota", "hex": "#E2725B" },
+        { "nombre": "Crema", "hex": "#FFFDD0" },
+        { "nombre": "Verde azulado", "hex": "#008080" },
+        { "nombre": "Rojo ladrillo", "hex": "#CB4154" }
+      ],
+      "evitar": [
+        { "nombre": "Negro", "hex": "#000000" },
+        { "nombre": "Blanco puro", "hex": "#FFFFFF" },
+        { "nombre": "Rosa frío", "hex": "#FFC0CB" },
+        { "nombre": "Azul real", "hex": "#4169E1" }
+      ]
+    },
+    {
+      "estacion": "OTONO", "subtipo": "SUAVE", "nombre": "Otoño suave",
+      "favorecedores": [
+        { "nombre": "Verde salvia", "hex": "#9CAF88" },
+        { "nombre": "Camel", "hex": "#C19A6B" },
+        { "nombre": "Melocotón apagado", "hex": "#E3A587" },
+        { "nombre": "Rosa terroso", "hex": "#C48793" },
+        { "nombre": "Caqui", "hex": "#C3B091" },
+        { "nombre": "Oliva suave", "hex": "#8F9779" },
+        { "nombre": "Marrón champiñón", "hex": "#A0826D" },
+        { "nombre": "Verde azulado suave", "hex": "#5F8A8B" },
+        { "nombre": "Crema", "hex": "#F3E5AB" },
+        { "nombre": "Ladrillo suave", "hex": "#B5674D" },
+        { "nombre": "Mostaza suave", "hex": "#D8B863" },
+        { "nombre": "Gris cálido", "hex": "#A39E93" }
+      ],
+      "evitar": [
+        { "nombre": "Negro", "hex": "#000000" },
+        { "nombre": "Blanco puro", "hex": "#FFFFFF" },
+        { "nombre": "Fucsia", "hex": "#FF00FF" },
+        { "nombre": "Azul eléctrico", "hex": "#7DF9FF" }
+      ]
+    },
+    {
+      "estacion": "PRIMAVERA", "subtipo": "CLARO", "nombre": "Primavera clara",
+      "favorecedores": [
+        { "nombre": "Melocotón", "hex": "#FFDAB9" },
+        { "nombre": "Coral claro", "hex": "#F88379" },
+        { "nombre": "Amarillo mantequilla", "hex": "#FFF5B1" },
+        { "nombre": "Verde menta cálido", "hex": "#98FB98" },
+        { "nombre": "Aguamarina", "hex": "#7FFFD4" },
+        { "nombre": "Azul cielo cálido", "hex": "#87CEFA" },
+        { "nombre": "Marfil", "hex": "#FFFFF0" },
+        { "nombre": "Camel claro", "hex": "#E1C699" },
+        { "nombre": "Salmón claro", "hex": "#FFA07A" },
+        { "nombre": "Lila cálido", "hex": "#DCD0FF" },
+        { "nombre": "Verde manzana claro", "hex": "#C1E1A6" },
+        { "nombre": "Beige cálido", "hex": "#E8D3B9" }
+      ],
+      "evitar": [
+        { "nombre": "Negro", "hex": "#000000" },
+        { "nombre": "Burdeos", "hex": "#800020" },
+        { "nombre": "Gris carbón", "hex": "#36454F" },
+        { "nombre": "Café oscuro", "hex": "#4B3621" }
+      ]
+    },
+    {
+      "estacion": "PRIMAVERA", "subtipo": "CALIDO", "nombre": "Primavera cálida",
+      "favorecedores": [
+        { "nombre": "Coral", "hex": "#FF7F50" },
+        { "nombre": "Amarillo dorado", "hex": "#FFC000" },
+        { "nombre": "Verde manzana", "hex": "#8DB600" },
+        { "nombre": "Turquesa", "hex": "#40E0D0" },
+        { "nombre": "Mandarina", "hex": "#F28500" },
+        { "nombre": "Camel", "hex": "#C19A6B" },
+        { "nombre": "Marfil", "hex": "#FFFFF0" },
+        { "nombre": "Azul aciano", "hex": "#6495ED" },
+        { "nombre": "Rojo tomate", "hex": "#FF6347" },
+        { "nombre": "Verde hierba", "hex": "#4CBB17" },
+        { "nombre": "Melocotón", "hex": "#FFE5B4" },
+        { "nombre": "Siena", "hex": "#A0522D" }
+      ],
+      "evitar": [
+        { "nombre": "Negro", "hex": "#000000" },
+        { "nombre": "Gris frío", "hex": "#808080" },
+        { "nombre": "Burdeos", "hex": "#800020" },
+        { "nombre": "Fucsia frío", "hex": "#C71585" }
+      ]
+    },
+    {
+      "estacion": "PRIMAVERA", "subtipo": "BRILLANTE", "nombre": "Primavera brillante",
+      "favorecedores": [
+        { "nombre": "Rojo amapola", "hex": "#E35335" },
+        { "nombre": "Turquesa brillante", "hex": "#08E8DE" },
+        { "nombre": "Amarillo limón", "hex": "#FFF44F" },
+        { "nombre": "Esmeralda cálido", "hex": "#50C878" },
+        { "nombre": "Coral brillante", "hex": "#FF4040" },
+        { "nombre": "Azul real cálido", "hex": "#2B65EC" },
+        { "nombre": "Rosa intenso", "hex": "#FF1493" },
+        { "nombre": "Naranja vivo", "hex": "#FF8C00" },
+        { "nombre": "Blanco cálido", "hex": "#FFFAF0" },
+        { "nombre": "Azul marino brillante", "hex": "#1F3A93" },
+        { "nombre": "Violeta azulado", "hex": "#8A2BE2" },
+        { "nombre": "Verde lima", "hex": "#32CD32" }
+      ],
+      "evitar": [
+        { "nombre": "Gris topo", "hex": "#8B8589" },
+        { "nombre": "Malva", "hex": "#915F6D" },
+        { "nombre": "Caqui", "hex": "#C3B091" },
+        { "nombre": "Marrón grisáceo", "hex": "#8E7F6F" }
+      ]
+    }
+  ]
+}

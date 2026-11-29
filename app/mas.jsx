@@ -7,6 +7,13 @@ import { colors } from "../src/constants/colors.js";
 // Para agregar uno: la pantalla debe existir en app/ y estar en OCULTAS de _layout.
 const DESTINOS = [
   {
+    ruta: "/armario",
+    icono: "shirt-outline",
+    titulo: "Armario",
+    sub: "Tu outfit del día según el clima, tus colores y tu ánimo",
+    nuevo: true,
+  },
+  {
     ruta: "/plan",
     icono: "trophy-outline",
     titulo: "Mi plan",
@@ -58,7 +65,14 @@ export default function MasScreen() {
             <Ionicons name={d.icono} size={22} color={colors.text} />
           </View>
           <View style={styles.info}>
-            <Text style={styles.titulo}>{d.titulo}</Text>
+            <View style={styles.tituloFila}>
+              <Text style={styles.titulo}>{d.titulo}</Text>
+              {d.nuevo ? (
+                <View style={styles.nuevo}>
+                  <Text style={styles.nuevoTexto}>NUEVO</Text>
+                </View>
+              ) : null}
+            </View>
             <Text style={styles.sub}>{d.sub}</Text>
           </View>
           <Ionicons
@@ -95,5 +109,13 @@ const styles = StyleSheet.create({
   },
   info: { flex: 1 },
   titulo: { fontSize: 15, fontWeight: "600", color: colors.text },
+  tituloFila: { flexDirection: "row", alignItems: "center", gap: 8 },
+  nuevo: {
+    backgroundColor: "#C6A8FF",
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  nuevoTexto: { color: "#111", fontSize: 9, fontWeight: "800", letterSpacing: 0.5 },
   sub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
 });
