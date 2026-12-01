@@ -1,0 +1,200 @@
+// Pruebas de las reglas del juego y de los cálculos de comida (JS puro).
+//   node scripts/probar-juego.mjs
+import assert from "node:assert/strict";
+import {
+  calcularMetas,
+  dentroDeMeta,
+  esBajaEnCarbos,
+  estadoAyuno,
+  limpiarItem,
+  metabolismoBasal,
+  sumarItems,
+} from "../src/comida/calculos.js";
+import { consejoDelDia, mensajeCuyComida } from "../src/comida/cuy.js";
+import {
+  bonoRacha,
+  canjear,
+  cerrarDias,
+  danar,
+  habitosFallados,
+  otorgar,
+  personajeInicial,
+  POCION,
+  revertir,
+  xpParaSubir,
+} from "../src/juego/reglas.js";
+
+let ok = 0;
+function prueba(nombre, fn) {
+  fn();
+  ok++;
+  console.log("✓", nombre);
+}
+
+const AHORA = new Date(2026, 10, 30, 12, 0, 0); // 30-nov-2026, hora local
+const idCreado = (fecha) => `${new Date(fecha).getTime()}-abc123`;
+
+// ─── Juego ───────────────────────────────────────────────────────────────────
+
+prueba("XP por nivel sigue la fórmula de Habitica", () => {
+  assert.equal(xpParaSubir(1), 150);
+  assert.equal(xpParaSubir(2), 160);
+  assert.equal(xpParaSubir(10), 260); // 25 + 100 + 139,75 = 264,75 → 260
+});
+
+prueba("Bono de racha llega máximo a +50 %", () => {
+  assert.equal(bonoRacha(0), 1);
+  assert.equal(bonoRacha(30), 1.5);
+  assert.equal(bonoRacha(300), 1.5);
+});
+
+prueba("Otorgar da XP y oro, y no premia dos veces la misma clave", () => {
+  const p0 = personajeInicial(AHORA);
+  const a = otorgar(p0, "habito:1:2026-11-30", { tipo: "habito_completo", texto: "Leer", contador: "habitos" }, AHORA);
+  assert.equal(a.personaje.xp, 10);
+  assert.equal(a.personaje.oro, 5 + 5); // +5 del hábito, +5 del logro "Primer paso"
+  assert.equal(a.efecto.logros[0].id, "primer_paso");
+  assert.equal(a.personaje.racha, 1);
+  assert.equal(p0.xp, 0, "no muta el original");
+  const b = otorgar(a.personaje, "habito:1:2026-11-30", { tipo: "habito_completo", texto: "Leer" }, AHORA);
+  assert.equal(b.personaje, a.personaje);
+  assert.equal(b.efecto.xp, 0);
+});
+
+prueba("Revertir quita exactamente lo que se dio", () => {
+  const p0 = { ...personajeInicial(AHORA), logros: { primer_paso: "x" } };
+  const a = otorgar(p0, "tarea:9:2026-11-30", { tipo: "tarea_Alta", texto: "Parcial", contador: "tareas" }, AHORA);
+  const b = revertir(a.personaje, "tarea:9:2026-11-30", "Parcial", AHORA);
+  assert.equal(b.personaje.xp, 0);
+  assert.equal(b.personaje.oro, 0);
+  assert.equal(b.personaje.contadores.tareas, 0);
+  assert.equal(b.personaje.otorgados["tarea:9:2026-11-30"], undefined);
+});
+
+prueba("Subir de nivel llena la vida; desmarcar puede bajarlo", () => {
+  let p = { ...personajeInicial(AHORA), xp: 145, hp: 20, logros: { primer_paso: "x" } };
+  const a = otorgar(p, "h:1:2026-11-30", { tipo: "habito_completo", texto: "x" }, AHORA);
+  assert.equal(a.personaje.nivel, 2);
+  assert.equal(a.personaje.xp, 5);
+  assert.equal(a.personaje.hp, a.personaje.hpMax);
+  assert.equal(a.efecto.subioNivel, 1);
+  const b = revertir(a.personaje, "h:1:2026-11-30", "x", AHORA);
+  assert.equal(b.personaje.nivel, 1);
+  assert.equal(b.personaje.xp, 145);
+});
+
+prueba("Muerte suave: conserva el nivel, pierde mitad del oro y la XP del nivel", () => {
+  const p = { ...personajeInicial(AHORA), nivel: 4, xp: 80, oro: 51, hp: 3 };
+  const r = danar(p, 5, "x", AHORA);
+  assert.equal(r.efecto.murio, true);
+  assert.equal(r.personaje.nivel, 4);
+  assert.equal(r.personaje.xp, 0);
+  // 51 - ceil(25,5)=25 → 25, y +10 por el logro Fénix
+  assert.equal(r.personaje.oro, 25 + 10);
+  assert.equal(r.personaje.hp, r.personaje.hpMax);
+  assert.equal(r.personaje.contadores.muertes, 1);
+});
+
+prueba("Hábitos fallados: solo diarios, activos y que ya existían ese día", () => {
+  const habitos = [
+    { id: idCreado("2026-11-01"), nombre: "Leer", estado: "activo", metaSemanal: 7, dias: {} },
+    { id: idCreado("2026-11-01"), nombre: "Gym", estado: "activo", metaSemanal: 3, dias: {} },
+    { id: idCreado("2026-11-01"), nombre: "Agua", estado: "activo", metaSemanal: 7, dias: { "2026-11-29": "minimo" } },
+    { id: idCreado("2026-11-29T15:00"), nombre: "Nuevo", estado: "activo", metaSemanal: 7, dias: {} },
+    { id: idCreado("2026-11-01"), nombre: "Viejo", estado: "automatico", metaSemanal: 7, dias: {} },
+  ];
+  assert.deepEqual(habitosFallados(habitos, "2026-11-29").map((h) => h.nombre), ["Leer"]);
+});
+
+prueba("Cierre: quita vida por cada día pendiente (máx. 7) y solo una vez", () => {
+  const habitos = [
+    { id: idCreado("2026-10-01"), nombre: "Leer", estado: "activo", metaSemanal: 7, ancla: true, dias: {} },
+    { id: idCreado("2026-10-01"), nombre: "Agua", estado: "activo", metaSemanal: 7, dias: {} },
+  ];
+  const p = { ...personajeInicial(AHORA), ultimoCierre: "2026-11-27" };
+  const r = cerrarDias(p, habitos, {}, AHORA);
+  // días 28 y 29 → (7 + 5) × 2 = 24
+  assert.equal(r.dias.length, 2);
+  assert.equal(r.personaje.hp, 50 - 24);
+  assert.equal(r.personaje.ultimoCierre, "2026-11-29");
+  const otra = cerrarDias(r.personaje, habitos, {}, AHORA);
+  assert.equal(otra.personaje.hp, r.personaje.hp);
+
+  const lejos = cerrarDias({ ...personajeInicial(AHORA), ultimoCierre: "2026-09-01" }, [], {}, AHORA);
+  assert.equal(lejos.dias.length, 7);
+});
+
+prueba("Cierre cuenta el día perfecto y da el logro", () => {
+  const habitos = [
+    { id: idCreado("2026-10-01"), nombre: "Leer", estado: "activo", metaSemanal: 7, dias: { "2026-11-29": "completo" } },
+  ];
+  const p = { ...personajeInicial(AHORA), ultimoCierre: "2026-11-28" };
+  const r = cerrarDias(p, habitos, {}, AHORA);
+  assert.equal(r.personaje.contadores.diasPerfectos, 1);
+  assert.ok(r.personaje.logros.perfecto_1);
+});
+
+prueba("Tienda: canjea si alcanza el oro; la poción cura sin pasarse", () => {
+  const p = { ...personajeInicial(AHORA), oro: 30, hp: 40, logros: { primer_canje: "x" } };
+  assert.throws(() => canjear(p, "r-antojo", AHORA), /Te faltan 10/);
+  const a = canjear(p, "r-serie", AHORA);
+  assert.equal(a.personaje.oro, 10);
+  const b = canjear({ ...p, oro: 25 }, POCION.id, AHORA);
+  assert.equal(b.personaje.hp, 50);
+  assert.equal(b.efecto.hp, 10);
+  assert.throws(() => canjear({ ...p, hp: 50 }, POCION.id, AHORA), /llena/);
+});
+
+// ─── Comida ──────────────────────────────────────────────────────────────────
+
+prueba("Mifflin-St Jeor con un caso conocido", () => {
+  // 10·70 + 6,25·175 − 5·25 + 5 = 1673,75
+  assert.equal(metabolismoBasal({ sexo: "hombre", edad: 25, alturaCm: 175, pesoKg: 70 }), 1673.75);
+});
+
+prueba("Metas: aplica actividad, objetivo, reparto y piso de 1200 kcal", () => {
+  const m = calcularMetas(
+    { sexo: "hombre", edad: 25, alturaCm: 175, pesoKg: 70, actividad: "moderada", objetivo: "mantener" },
+    "alto_proteina",
+  );
+  assert.equal(m.calorias, 2590); // 1673,75 × 1,55 ≈ 2594 → 2590
+  assert.equal(m.proteina, Math.round((2590 * 0.35) / 4));
+  assert.equal(m.aguaMl, 2500);
+  const minimo = calcularMetas(
+    { sexo: "mujer", edad: 60, alturaCm: 150, pesoKg: 45, actividad: "sedentaria", objetivo: "bajar" },
+  );
+  assert.equal(minimo.calorias, 1200);
+});
+
+prueba("Sumar, limpiar y clasificar alimentos", () => {
+  const items = [
+    { nombre: "Huevos", calorias: 140, proteina: 12, carbohidratos: 1, grasa: 10 },
+    { nombre: "Aguacate", calorias: "160", proteina: 2, carbohidratos: 9, grasa: 15 },
+  ];
+  assert.equal(sumarItems(items).calorias, 300);
+  assert.equal(esBajaEnCarbos(items), true);
+  assert.equal(esBajaEnCarbos([{ nombre: "Arroz", calorias: 200, carbohidratos: 45 }]), false);
+  const l = limpiarItem({ nombre: "  ", calorias: -5, proteina: "3.456" });
+  assert.equal(l.nombre, "Alimento");
+  assert.equal(l.calorias, 0);
+  assert.equal(l.proteina, 3.5);
+  assert.equal(dentroDeMeta({ calorias: 1950 }, { calorias: 2000 }), true);
+  assert.equal(dentroDeMeta({ calorias: 2400 }, { calorias: 2000 }), false);
+});
+
+prueba("Ayuno: progreso y cumplido", () => {
+  const inicio = new Date(AHORA.getTime() - 15 * 3600_000).toISOString();
+  const e = estadoAyuno({ inicio, metaHoras: 16 }, AHORA);
+  assert.equal(e.cumplido, false);
+  assert.ok(Math.abs(e.progreso - 15 / 16) < 1e-9);
+  assert.equal(estadoAyuno({ inicio, metaHoras: 14 }, AHORA).cumplido, true);
+});
+
+prueba("El cuy nunca regaña y el consejo cambia por día", () => {
+  const metas = { calorias: 2000, aguaMl: 2000 };
+  const pasado = mensajeCuyComida({ dia: { comidas: [{}], aguaMl: 2000 }, totales: { calorias: 2600 }, metas, hora: 20 });
+  assert.match(pasado.texto, /está bien|seguir/);
+  assert.notEqual(consejoDelDia("2026-11-30"), consejoDelDia("2026-12-01"));
+});
+
+console.log(`\n${ok} pruebas OK`);
