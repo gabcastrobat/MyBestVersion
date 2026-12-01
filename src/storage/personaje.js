@@ -89,6 +89,11 @@ export function cerrarDias(habitos, extra) {
   return aplicar(reglas.cerrarDias, habitos, extra);
 }
 
+/** Activa o desactiva el modo descanso (no quita vida mientras dure). */
+export function cambiarDescanso(activo) {
+  return aplicar(reglas.cambiarDescanso, activo);
+}
+
 /** Compra en la tienda. Lanza si no alcanza el oro (la pantalla lo muestra). */
 export function canjear(recompensaId) {
   return aplicar(reglas.canjear, recompensaId);

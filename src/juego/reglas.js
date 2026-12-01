@@ -24,6 +24,7 @@ export const RECOMPENSAS = {
   tarea_Alta: { xp: 15, oro: 8 },
   tarea_Media: { xp: 10, oro: 5 },
   tarea_Baja: { xp: 6, oro: 3 },
+  entreno: { xp: 15, oro: 8 },
   comida: { xp: 4, oro: 2 },
   agua_meta: { xp: 10, oro: 5 },
   ayuno: { xp: 20, oro: 10 },
@@ -56,6 +57,7 @@ export function bonoRacha(racha) {
 export const CONTADORES_INICIALES = {
   habitos: 0,
   tareas: 0,
+  entrenos: 0,
   comidas: 0,
   aguaMetas: 0,
   ayunos: 0,
@@ -113,6 +115,9 @@ export function personajeInicial(ahora = new Date()) {
     racha: 0,
     mejorRacha: 0,
     ultimoDiaActivo: null,
+    // Modo descanso (la "Posada" de Habitica): mientras está activo, los
+    // hábitos no hechos no quitan vida. Para días de enfermedad o viaje.
+    descanso: false,
     // "tipo:refId:fecha" → lo que se dio. Sirve para deshacer al desmarcar
     // y para no premiar dos veces lo mismo.
     otorgados: {},
@@ -369,10 +374,11 @@ export function cerrarDias(p, habitos, extra = {}, ahora = new Date()) {
   const resumen = [];
   for (const fecha of dias) {
     const fallados = habitosFallados(habitos, fecha);
-    const dano = fallados.reduce(
-      (s, h) => s + (h.ancla ? DANO.ancla : DANO.normal),
-      0,
-    );
+    // En descanso se revisan los días (y se cuentan los perfectos), pero no
+    // se quita vida.
+    const dano = r.descanso
+      ? 0
+      : fallados.reduce((s, h) => s + (h.ancla ? DANO.ancla : DANO.normal), 0);
     if (dano > 0) {
       const nombres = fallados.map((h) => h.nombre).join(", ");
       const res = danar(r, dano, `${fecha}: no hiciste ${nombres}`, ahora);
@@ -405,6 +411,7 @@ export function cerrarDias(p, habitos, extra = {}, ahora = new Date()) {
       fallados: fallados.map((h) => h.nombre),
       dano,
       perfecto,
+      descanso: !!r.descanso,
     });
   }
 
@@ -421,6 +428,20 @@ export function cerrarDias(p, habitos, extra = {}, ahora = new Date()) {
     efecto,
     dias: resumen,
   };
+}
+
+/** Activa o desactiva el modo descanso. */
+export function cambiarDescanso(p, activo, ahora = new Date()) {
+  const efecto = efectoVacio();
+  if (!!p.descanso === !!activo) return { personaje: p, efecto };
+  const r = { ...p, descanso: !!activo };
+  r.historial = anotar(
+    r,
+    activo ? "Modo descanso activado" : "Modo descanso desactivado",
+    {},
+    ahora,
+  );
+  return { personaje: r, efecto };
 }
 
 /** Compra algo de la tienda. Lanza un error si no alcanza el oro. */

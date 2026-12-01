@@ -13,6 +13,7 @@ import {
 import { consejoDelDia, mensajeCuyComida } from "../src/comida/cuy.js";
 import {
   bonoRacha,
+  cambiarDescanso,
   canjear,
   cerrarDias,
   danar,
@@ -132,6 +133,36 @@ prueba("Cierre cuenta el día perfecto y da el logro", () => {
   const r = cerrarDias(p, habitos, {}, AHORA);
   assert.equal(r.personaje.contadores.diasPerfectos, 1);
   assert.ok(r.personaje.logros.perfecto_1);
+});
+
+prueba("Modo descanso: revisa los días pero no quita vida", () => {
+  const habitos = [
+    { id: idCreado("2026-10-01"), nombre: "Leer", estado: "activo", metaSemanal: 7, dias: {} },
+  ];
+  const base = { ...personajeInicial(AHORA), ultimoCierre: "2026-11-27" };
+  const { personaje: enDescanso } = cambiarDescanso(base, true, AHORA);
+  assert.equal(enDescanso.descanso, true);
+  assert.equal(enDescanso.historial[0].texto, "Modo descanso activado");
+  // Activarlo dos veces no hace nada
+  assert.equal(cambiarDescanso(enDescanso, true, AHORA).personaje, enDescanso);
+
+  const r = cerrarDias(enDescanso, habitos, {}, AHORA);
+  assert.equal(r.personaje.hp, 50);
+  assert.equal(r.personaje.ultimoCierre, "2026-11-29");
+  assert.deepEqual(r.dias.map((d) => [d.dano, d.descanso]), [[0, true], [0, true]]);
+
+  // Sin descanso, los mismos días sí quitan vida
+  assert.equal(cerrarDias(base, habitos, {}, AHORA).personaje.hp, 40);
+});
+
+prueba("Un entreno terminado da XP, oro y cuenta", () => {
+  const p = personajeInicial(AHORA);
+  const r = otorgar(p, "entreno:s1:2026-11-30", { tipo: "entreno", texto: "Entreno: Pierna", contador: "entrenos" }, AHORA);
+  assert.equal(r.efecto.xp, 15);
+  assert.equal(r.efecto.oro, 8);
+  assert.equal(r.personaje.contadores.entrenos, 1);
+  // La misma sesión no se premia dos veces
+  assert.equal(otorgar(r.personaje, "entreno:s1:2026-11-30", { tipo: "entreno", texto: "x" }, AHORA).efecto.xp, 0);
 });
 
 prueba("Tienda: canjea si alcanza el oro; la poción cura sin pasarse", () => {

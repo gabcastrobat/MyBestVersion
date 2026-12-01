@@ -29,3 +29,12 @@ CREATE TABLE IF NOT EXISTS datos_usuario (
   PRIMARY KEY (usuario_id, clave)
 );
 CREATE INDEX IF NOT EXISTS datos_usuario_version ON datos_usuario (usuario_id, version);
+
+-- Cuántos análisis de comida con IA hizo cada usuario por día. Cada análisis
+-- cuesta cuota de la API key, así que hay un tope diario por persona.
+CREATE TABLE IF NOT EXISTS uso_ia (
+  usuario_id uuid    NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  fecha      date    NOT NULL,
+  usos       integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (usuario_id, fecha)
+);

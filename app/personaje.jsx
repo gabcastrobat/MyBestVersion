@@ -6,6 +6,7 @@ import {
   Alert,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TouchableOpacity,
   View,
@@ -62,6 +63,7 @@ export default function PersonajeScreen() {
     crearRecompensa,
     editarRecompensa,
     eliminarRecompensa,
+    cambiarDescanso,
   } = usePersonaje();
   const [pestana, setPestana] = useState("tienda");
   // null = cerrado; {} = nueva; { id, ... } = editando
@@ -152,6 +154,31 @@ export default function PersonajeScreen() {
             <Stat valor={mejorRacha} label="Mejor racha" />
             <Stat valor={contadores.habitos} label="Hábitos" />
             <Stat valor={contadores.comidas} label="Comidas" />
+          </View>
+          <View style={styles.descanso}>
+            <Ionicons
+              name="bed-outline"
+              size={20}
+              color={personaje.descanso ? COLORES_JUEGO.nivel : colors.textSecondary}
+            />
+            <View style={styles.descansoInfo}>
+              <Text style={styles.descansoTitulo}>Modo descanso</Text>
+              <Text style={styles.descansoTexto}>
+                {personaje.descanso
+                  ? "Activo: los hábitos que no hagas no te quitan vida."
+                  : "Para días de enfermedad o viaje: pausa la pérdida de vida."}
+              </Text>
+            </View>
+            <Switch
+              value={!!personaje.descanso}
+              onValueChange={(v) =>
+                cambiarDescanso(v).catch((e) =>
+                  Alert.alert("No se pudo", e.message),
+                )
+              }
+              trackColor={{ true: COLORES_JUEGO.nivel }}
+              accessibilityLabel="Modo descanso"
+            />
           </View>
         </View>
 
@@ -308,7 +335,7 @@ export default function PersonajeScreen() {
             <Regla
               icono="checkmark-done"
               color={COLORES_JUEGO.xp}
-              texto={`Tareas: Alta +${RECOMPENSAS.tarea_Alta.xp} XP, Media +${RECOMPENSAS.tarea_Media.xp}, Baja +${RECOMPENSAS.tarea_Baja.xp}.`}
+              texto={`Tareas: Alta +${RECOMPENSAS.tarea_Alta.xp} XP, Media +${RECOMPENSAS.tarea_Media.xp}, Baja +${RECOMPENSAS.tarea_Baja.xp}. Entreno terminado en el gym: +${RECOMPENSAS.entreno.xp} XP.`}
             />
             <Regla
               icono="restaurant"
@@ -319,6 +346,11 @@ export default function PersonajeScreen() {
               icono="heart-dislike"
               color={COLORES_JUEGO.hp}
               texto={`Cada hábito DIARIO que no haces te quita ${DANO.normal} de vida (${DANO.ancla} si es ancla). Se revisa al abrir la app al día siguiente. Los de "x días por semana" no quitan vida.`}
+            />
+            <Regla
+              icono="bed"
+              color={COLORES_JUEGO.nivel}
+              texto="Modo descanso: mientras está activo no pierdes vida. Cuenta desde el día en que lo prendes; los días anteriores ya se revisaron."
             />
             <Regla
               icono="skull"
@@ -504,6 +536,18 @@ const styles = StyleSheet.create({
   stat: { flex: 1, alignItems: "center" },
   statValor: { color: colors.text, fontSize: 16, fontWeight: "700" },
   statLabel: { color: colors.textSecondary, fontSize: 11, marginTop: 2 },
+  descanso: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  descansoInfo: { flex: 1 },
+  descansoTitulo: { color: colors.text, fontWeight: "700" },
+  descansoTexto: { color: colors.textSecondary, fontSize: 12, marginTop: 2 },
   cierre: {
     backgroundColor: COLORES_JUEGO.hp + "18",
     borderRadius: 14,

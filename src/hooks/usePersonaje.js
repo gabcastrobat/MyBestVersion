@@ -51,5 +51,12 @@ export function usePersonaje() {
     editarRecompensa: (id, datos) =>
       ejecutar(storage.editarRecompensa, id, datos),
     eliminarRecompensa: (id) => ejecutar(storage.eliminarRecompensa, id),
+    // Antes de cambiarlo se cierran los días pendientes con el modo que
+    // estaba: activar el descanso hoy no perdona lo que ya pasó, y apagarlo
+    // no castiga los días en que estuvo prendido.
+    cambiarDescanso: async (activo) => {
+      await cerrarDiasPendientes();
+      return ejecutar(storage.cambiarDescanso, activo);
+    },
   };
 }

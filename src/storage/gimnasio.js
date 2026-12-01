@@ -2,6 +2,7 @@
 import AsyncStorage from "../sync/almacen";
 import { fechaLocal, hoy, sumarDias } from "../utils/fechas";
 import { registrarActividad } from "./actividades";
+import { premiar } from "./personaje";
 
 // Datos del gimnasio. Tres "tablas":
 //
@@ -152,6 +153,12 @@ export async function terminarEntreno(entreno) {
     id: sesion.id,
     nombre: sesion.nombre,
     categoria: "Gimnasio",
+  });
+  // Juego: un entreno terminado da XP y oro, como un hábito o una tarea
+  await premiar(`entreno:${sesion.id}:${sesion.fecha}`, {
+    tipo: "entreno",
+    texto: `Entreno: ${sesion.nombre}`,
+    contador: "entrenos",
   });
   await descartarEntreno();
   return sesion;
