@@ -3,6 +3,7 @@ import { type Href, Tabs, useRouter } from "expo-router";
 import { useEffect } from "react";
 import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, TouchableOpacity, View } from "react-native";
+import { AvisosJuego } from "../src/components/juego/AvisosJuego";
 import { PantallaCuenta } from "../src/components/PantallaCuenta";
 import { colors } from "../src/constants/colors";
 import { useNotificationObserver } from "../src/hooks/useNotificationObserver";
@@ -11,7 +12,8 @@ import { reprogramarAlarmas } from "../src/storage/programadorAlarmas";
 import { SesionProvider, useSesion } from "../src/sync/sesion";
 
 // Las 5 pestañas visibles, en el orden en que aparecen en la barra.
-// Lo demás (Plan, Gym, Alarmas, Gastos, Armario, Perfil) se llega desde "Más".
+// Lo demás (Comida, Personaje, Plan, Gym, Alarmas, Gastos, Armario, Perfil)
+// se llega desde "Más" (Personaje también desde la tarjeta de Hoy).
 const PESTANAS = [
   { name: "index", title: "Hoy", icon: "today-outline" },
   // La ruta se sigue llamando "rutinas" (las notificaciones guardadas apuntan ahí)
@@ -25,6 +27,8 @@ const PESTANAS = [
 // `atras: true` les agrega una flecha de volver en el encabezado.
 // "entreno" (entreno en curso) no la lleva: no se debe abandonar por error.
 const OCULTAS = [
+  { name: "comida", title: "Comida", atras: true },
+  { name: "personaje", title: "Personaje", atras: true },
   { name: "plan", title: "Mi plan", atras: true },
   { name: "gimnasio", title: "Gym", atras: true },
   { name: "alarmas", title: "Alarmas", atras: true },
@@ -86,54 +90,62 @@ function AppPrincipal() {
   }
 
   return (
-    <Tabs
-      screenOptions={{
-        sceneStyle: { backgroundColor: colors.background },
-        tabBarStyle: {
-          backgroundColor: colors.background,
-          borderTopColor: colors.border,
-        },
-        tabBarLabelStyle: { fontSize: 12 },
-        tabBarActiveTintColor: colors.text,
-        tabBarInactiveTintColor: colors.textMuted,
-        headerStyle: { backgroundColor: colors.background },
-        headerTintColor: colors.text,
-      }}
-    >
-      {PESTANAS.map((p) => (
-        <Tabs.Screen
-          key={p.name}
-          name={p.name}
-          options={{
-            title: p.title,
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name={p.icon} size={size} color={color} />
-            ),
-          }}
-        />
-      ))}
-      {OCULTAS.map((p) => (
-        <Tabs.Screen
-          key={p.name}
-          name={p.name}
-          options={{
-            title: p.title,
-            href: null,
-            headerLeft: p.atras
-              ? () => (
-                  <TouchableOpacity
-                    onPress={volver}
-                    style={{ paddingHorizontal: 16, paddingVertical: 8 }}
-                    accessibilityRole="button"
-                    accessibilityLabel="Volver"
-                  >
-                    <Ionicons name="arrow-back" size={22} color={colors.text} />
-                  </TouchableOpacity>
-                )
-              : undefined,
-          }}
-        />
-      ))}
-    </Tabs>
+    // View contenedor: los avisos del juego flotan encima de cualquier pestaña
+    <View style={{ flex: 1 }}>
+      <Tabs
+        screenOptions={{
+          sceneStyle: { backgroundColor: colors.background },
+          tabBarStyle: {
+            backgroundColor: colors.background,
+            borderTopColor: colors.border,
+          },
+          tabBarLabelStyle: { fontSize: 12 },
+          tabBarActiveTintColor: colors.text,
+          tabBarInactiveTintColor: colors.textMuted,
+          headerStyle: { backgroundColor: colors.background },
+          headerTintColor: colors.text,
+        }}
+      >
+        {PESTANAS.map((p) => (
+          <Tabs.Screen
+            key={p.name}
+            name={p.name}
+            options={{
+              title: p.title,
+              tabBarIcon: ({ color, size }) => (
+                <Ionicons name={p.icon} size={size} color={color} />
+              ),
+            }}
+          />
+        ))}
+        {OCULTAS.map((p) => (
+          <Tabs.Screen
+            key={p.name}
+            name={p.name}
+            options={{
+              title: p.title,
+              href: null,
+              headerLeft: p.atras
+                ? () => (
+                    <TouchableOpacity
+                      onPress={volver}
+                      style={{ paddingHorizontal: 16, paddingVertical: 8 }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Volver"
+                    >
+                      <Ionicons
+                        name="arrow-back"
+                        size={22}
+                        color={colors.text}
+                      />
+                    </TouchableOpacity>
+                  )
+                : undefined,
+            }}
+          />
+        ))}
+      </Tabs>
+      <AvisosJuego />
+    </View>
   );
 }
