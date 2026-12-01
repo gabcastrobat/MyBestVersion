@@ -67,8 +67,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "MyBestVersion necesita acceso a tus fotos para tu foto de perfil y las prendas de tu armario.",
-          "cameraPermission": "MyBestVersion usa la cámara para fotografiar las prendas de tu armario."
+          "photosPermission": "MyBestVersion necesita acceso a tus fotos para tu foto de perfil, las prendas de tu armario y tus comidas.",
+          "cameraPermission": "MyBestVersion usa la cámara para fotografiar las prendas de tu armario y tus comidas."
         }
       ],
       [

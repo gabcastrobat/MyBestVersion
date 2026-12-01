@@ -14,4 +14,8 @@ export const colors = {
   success: "#44ff88",
   warning: "#ffaa00",
   info: "#4488ff",
+  // Juego (Aventura): una barra de cada color
+  xp: "#C6A8FF",
+  oro: "#FFC94D",
+  salud: "#FF5C7A",
 };

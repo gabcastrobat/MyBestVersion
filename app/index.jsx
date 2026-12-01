@@ -13,8 +13,11 @@ import { Boton } from "../src/components/Boton";
 import { EstadoVacio } from "../src/components/EstadoVacio";
 import { FilaMarcable } from "../src/components/FilaMarcable";
 import { TarjetaHabito } from "../src/components/TarjetaHabito";
+import { TarjetaJugador } from "../src/components/juego/TarjetaJugador";
 import { colors } from "../src/constants/colors.js";
+import { useComida } from "../src/hooks/useComida";
 import { useGastos } from "../src/hooks/useGastos";
+import { useJuego } from "../src/hooks/useJuego";
 import { usePerfil } from "../src/hooks/usePerfil";
 import { usePlan } from "../src/hooks/usePlan";
 import { useTareas } from "../src/hooks/useTareas";
@@ -76,6 +79,9 @@ export default function HoyScreen() {
   const { perfil } = usePerfil();
   const { gastos } = useGastos();
   const { plan, marcarHabito, error: errorPlan, reintentar } = usePlan();
+  const { juego } = useJuego();
+  const hoyStr = fechaHoy();
+  const comida = useComida(hoyStr);
 
   // Marcar una tarea: vibración suave solo al completar.
   // (Los hábitos se marcan dentro de TarjetaHabito, que ya vibra por su cuenta.)
@@ -87,7 +93,6 @@ export default function HoyScreen() {
 
   // Hábitos que tocan hoy (activos, ancla o no), por hora. Cuenta como hecho si
   // está marcado "completo" o "minimo". Mientras el plan carga, no hay ninguno.
-  const hoyStr = fechaHoy();
   const habitos = (plan ? habitosDeHoy(plan) : [])
     .sort((a, b) => minutosDelDia(a.hora) - minutosDelDia(b.hora))
     .map((h) => ({ ...h, tipo: "habito", completada: !!h.dias[hoyStr] }));
@@ -150,6 +155,9 @@ export default function HoyScreen() {
           )}
         </TouchableOpacity>
       </View>
+
+      {/* Nivel, salud, XP y oro (Aventura) */}
+      <TarjetaJugador juego={juego} compacta onPress={() => router.push("/aventura")} />
 
       {/* Progreso del día + cuy, en una sola tarjeta */}
       <View style={styles.progresoCard}>
@@ -263,6 +271,23 @@ export default function HoyScreen() {
           );
         })
       )}
+
+      {/* Comida de hoy: calorías contra la meta, lleva a Comida */}
+      <TouchableOpacity
+        style={styles.gastoRow}
+        onPress={() => router.push("/comida")}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={`Comido hoy: ${comida.totales.calorias} kilocalorías. Abrir comida`}
+      >
+        <Ionicons name="nutrition-outline" size={20} color={colors.textSecondary} />
+        <Text style={styles.gastoLabel}>Comido hoy</Text>
+        <Text style={styles.gastoMonto}>
+          {comida.totales.calorias}
+          {comida.ajustes?.metas ? ` / ${comida.ajustes.metas.calorias}` : ""} kcal
+        </Text>
+        <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+      </TouchableOpacity>
 
       {/* Gasto de hoy: fila compacta, lleva a Gastos */}
       <TouchableOpacity

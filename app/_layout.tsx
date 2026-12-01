@@ -4,6 +4,8 @@ import { useEffect } from "react";
 import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, TouchableOpacity, View } from "react-native";
 import { PantallaCuenta } from "../src/components/PantallaCuenta";
+import { AvisosJuego } from "../src/components/juego/AvisosJuego";
+import { ejecutarCierre } from "../src/juego/cierre";
 import { colors } from "../src/constants/colors";
 import { useNotificationObserver } from "../src/hooks/useNotificationObserver";
 import { pedirPermisos } from "../src/storage/notificaciones";
@@ -11,7 +13,7 @@ import { reprogramarAlarmas } from "../src/storage/programadorAlarmas";
 import { SesionProvider, useSesion } from "../src/sync/sesion";
 
 // Las 5 pestañas visibles, en el orden en que aparecen en la barra.
-// Lo demás (Plan, Gym, Alarmas, Gastos, Armario, Perfil) se llega desde "Más".
+// Lo demás (Comida, Aventura, Plan, Gym, ...) se llega desde "Más".
 const PESTANAS = [
   { name: "index", title: "Hoy", icon: "today-outline" },
   // La ruta se sigue llamando "rutinas" (las notificaciones guardadas apuntan ahí)
@@ -25,6 +27,8 @@ const PESTANAS = [
 // `atras: true` les agrega una flecha de volver en el encabezado.
 // "entreno" (entreno en curso) no la lleva: no se debe abandonar por error.
 const OCULTAS = [
+  { name: "comida", title: "Comida", atras: true },
+  { name: "aventura", title: "Aventura", atras: true },
   { name: "plan", title: "Mi plan", atras: true },
   { name: "gimnasio", title: "Gym", atras: true },
   { name: "alarmas", title: "Alarmas", atras: true },
@@ -78,6 +82,14 @@ function AppPrincipal() {
     );
   }, []);
 
+  // Cierre del día del juego (daño por hábitos fallados, bonus). Corre después
+  // de cada sincronización exitosa (al abrir la app y al volver a ella): así
+  // evalúa el estado más reciente y nunca pisa el progreso guardado en la nube.
+  const { ultimaSync } = useSesion();
+  useEffect(() => {
+    if (ultimaSync) ejecutarCierre();
+  }, [ultimaSync]);
+
   // Si no hay historial (ej: se abrió desde una notificación) vuelve a "Más"
   function volver() {
     if (router.canGoBack()) router.back();
@@ -86,6 +98,7 @@ function AppPrincipal() {
   }
 
   return (
+    <>
     <Tabs
       screenOptions={{
         sceneStyle: { backgroundColor: colors.background },
@@ -135,5 +148,7 @@ function AppPrincipal() {
         />
       ))}
     </Tabs>
+    <AvisosJuego />
+    </>
   );
 }

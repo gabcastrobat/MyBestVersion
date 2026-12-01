@@ -36,6 +36,9 @@ const TIPOS = {
   tarea: { color: colors.success, icono: "✅", label: "Tarea" },
   entreno: { color: colors.warning, icono: "🏋️", label: "Entreno" },
   habito: { color: colors.danger, icono: "🔥", label: "Hábito" },
+  comida: { color: "#FF8A65", icono: "🍽️", label: "Comida" },
+  agua: { color: "#4FC3F7", icono: "💧", label: "Agua" },
+  ayuno: { color: colors.xp, icono: "⏳", label: "Ayuno" },
 };
 
 // "2026-11-06" → "viernes, 6 de noviembre"

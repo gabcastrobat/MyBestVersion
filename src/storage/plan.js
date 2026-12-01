@@ -223,7 +223,15 @@ export const marcarHabitoHoy = enSerie(async (id, tipo) => {
   await guardar(plan);
 
   // Queda en el historial y sale en el Calendario
-  const item = { id, nombre: habito.nombre, categoria: habito.categoria };
+  // marca, ancla y racha le sirven al juego para calcular XP y oro
+  const item = {
+    id,
+    nombre: habito.nombre,
+    categoria: habito.categoria,
+    marca: tipo,
+    ancla: habito.ancla,
+    racha: racha(actualizado),
+  };
   if (desmarcar) await quitarActividadDeHoy("habito", id);
   else await registrarActividad("habito", item);
 

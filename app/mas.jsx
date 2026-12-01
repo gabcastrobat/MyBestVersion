@@ -7,11 +7,24 @@ import { colors } from "../src/constants/colors.js";
 // Para agregar uno: la pantalla debe existir en app/ y estar en OCULTAS de _layout.
 const DESTINOS = [
   {
+    ruta: "/comida",
+    icono: "nutrition-outline",
+    titulo: "Comida",
+    sub: "Calorías y macros con IA, agua, ayuno y peso",
+    nuevo: true,
+  },
+  {
+    ruta: "/aventura",
+    icono: "game-controller-outline",
+    titulo: "Aventura",
+    sub: "Tu nivel, oro, tienda de recompensas y logros",
+    nuevo: true,
+  },
+  {
     ruta: "/armario",
     icono: "shirt-outline",
     titulo: "Armario",
     sub: "Tu outfit del día según el clima, tus colores y tu ánimo",
-    nuevo: true,
   },
   {
     ruta: "/plan",

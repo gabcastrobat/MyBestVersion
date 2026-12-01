@@ -2,6 +2,7 @@
 import AsyncStorage from "../sync/almacen";
 import { fechaLocal, hoy } from "../utils/fechas";
 import { crearCola } from "../utils/cola";
+import { premiar, revertir } from "./juego";
 
 // Todas las escrituras de este archivo pasan por la misma cola: así dos
 // cambios casi simultáneos no se pisan (ver utils/cola.js).
@@ -15,7 +16,7 @@ const enSerie = crearCola();
 // Cada actividad se ve así:
 // {
 //   id: "1762440000000-k3j9x2",   // único, aunque se creen dos en el mismo ms
-//   tipo: "rutina" | "tarea",      // más adelante: "entreno", "alarma"...
+//   tipo: "habito" | "tarea" | "entreno" | "comida" | "agua" | "ayuno" | "rutina" (viejo)
 //   refId: "1762...",              // id de la rutina/tarea original
 //   nombre: "Correr 5km",          // copia del nombre: la tarea puede borrarse después
 //   categoria: "Ejercicio" | null,
@@ -101,6 +102,8 @@ export const registrarActividad = enSerie(async (tipo, item) => {
     deleted: false,
   });
   await guardarTodas(todas);
+  // XP y oro (ver storage/juego.js). Si el juego falla, el historial ya quedó.
+  premiar(tipo, item).catch((e) => console.log("Juego:", e?.message));
 });
 
 // Deshace el registro de HOY (cuando desmarcas algo por error).
@@ -116,4 +119,5 @@ export const quitarActividadDeHoy = enSerie(async (tipo, refId) => {
       : a,
   );
   await guardarTodas(actualizadas);
+  revertir(tipo, refId).catch((e) => console.log("Juego:", e?.message));
 });
