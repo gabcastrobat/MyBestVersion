@@ -8,7 +8,8 @@ import { colors } from "../src/constants/colors";
 import { useNotificationObserver } from "../src/hooks/useNotificationObserver";
 import { pedirPermisos } from "../src/storage/notificaciones";
 import { reprogramarAlarmas } from "../src/storage/programadorAlarmas";
-import { SesionProvider, useSesion } from "../src/sync/sesion";
+import { reprogramarRecordatorioBitacora } from "../src/storage/recordatorioBitacora";
+import { SesionProvider, useSesion, useVersionDatos } from "../src/sync/sesion";
 
 // Las 5 pestañas visibles, en el orden en que aparecen en la barra.
 // Lo demás (Bitácoras, Plan, Gym, Alarmas, Gastos, Armario, Perfil) se llega desde "Más".
@@ -68,6 +69,15 @@ function SegunSesion() {
 function AppPrincipal() {
   useNotificationObserver();
   const router = useRouter();
+  const versionDatos = useVersionDatos();
+
+  // Recordatorio de bitácora: se reprograma al abrir la app (corre la ventana
+  // de avisos hacia adelante) y cuando llegan bitácoras de otro dispositivo
+  // (si ya escribiste hoy en otro celular, aquí tampoco avisa).
+  useEffect(() => {
+    if (versionDatos < 0) return;
+    reprogramarRecordatorioBitacora();
+  }, [versionDatos]);
 
   useEffect(() => {
     // Primero el permiso de notificaciones; después se vuelven a programar

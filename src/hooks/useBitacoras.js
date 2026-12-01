@@ -6,6 +6,7 @@ import {
   saveBitacora,
   updateBitacora,
 } from "../storage/bitacoras";
+import { reprogramarRecordatorioBitacora } from "../storage/recordatorioBitacora";
 import { useVersionDatos } from "../sync/sesion";
 
 export function useBitacoras() {
@@ -30,16 +31,21 @@ export function useBitacoras() {
     }, [versionDatos]),
   );
 
+  // Tras cada cambio se reprograma el recordatorio nocturno: si hoy ya
+  // escribiste, el aviso de esta noche se cancela (y vuelve si borras la entrada).
   async function agregar(datos) {
     setBitacoras(await saveBitacora(datos));
+    reprogramarRecordatorioBitacora();
   }
 
   async function editar(id, datos) {
     setBitacoras(await updateBitacora(id, datos));
+    reprogramarRecordatorioBitacora();
   }
 
   async function eliminar(id) {
     setBitacoras(await deleteBitacora(id));
+    reprogramarRecordatorioBitacora();
   }
 
   return { bitacoras, cargando, agregar, editar, eliminar };

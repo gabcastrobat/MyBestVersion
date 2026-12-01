@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { useMemo, useState } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -14,6 +15,7 @@ import {
 import { EditorBitacora } from "../src/components/bitacoras/EditorBitacora";
 import { ResumenSemana } from "../src/components/bitacoras/ResumenSemana";
 import { TarjetaBitacora } from "../src/components/bitacoras/TarjetaBitacora";
+import { TarjetaRecordatorio } from "../src/components/bitacoras/TarjetaRecordatorio";
 import { etiquetaDia } from "../src/components/bitacoras/utiles";
 import { EstadoVacio } from "../src/components/EstadoVacio";
 import { ETIQUETA_POR_CLAVE } from "../src/constants/bitacoras";
@@ -33,6 +35,18 @@ export default function BitacorasScreen() {
   const [editando, setEditando] = useState(null);
   const [busqueda, setBusqueda] = useState("");
   const [diaFiltro, setDiaFiltro] = useState(null);
+  const router = useRouter();
+  // ?nueva=1 llega desde el recordatorio nocturno: abre el editor directo
+  const { nueva } = useLocalSearchParams();
+
+  useEffect(() => {
+    if (nueva !== "1" || cargando) return;
+    setEditando(null);
+    setDiaFiltro(null);
+    setEditorVisible(true);
+    // Se limpia para que no se vuelva a abrir al regresar a la pantalla
+    router.setParams({ nueva: undefined });
+  }, [nueva, cargando, router]);
 
   // Lista filtrada y agrupada por día para la SectionList
   const secciones = useMemo(() => {
@@ -114,50 +128,53 @@ export default function BitacorasScreen() {
         stickySectionHeadersEnabled={false}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
-          bitacoras.length > 0 ? (
-            <>
-              <ResumenSemana
-                bitacoras={bitacoras}
-                diaFiltro={diaFiltro}
-                onElegirDia={setDiaFiltro}
-              />
-              <View style={styles.buscador}>
-                <Ionicons name="search" size={16} color={colors.textMuted} />
-                <TextInput
-                  value={busqueda}
-                  onChangeText={setBusqueda}
-                  placeholder="Buscar en tus bitácoras"
-                  placeholderTextColor={colors.textMuted}
-                  style={styles.buscadorInput}
-                  returnKeyType="search"
-                  accessibilityLabel="Buscar en tus bitácoras"
+          <>
+            <TarjetaRecordatorio />
+            {bitacoras.length > 0 ? (
+              <>
+                <ResumenSemana
+                  bitacoras={bitacoras}
+                  diaFiltro={diaFiltro}
+                  onElegirDia={setDiaFiltro}
                 />
-                {busqueda ? (
+                <View style={styles.buscador}>
+                  <Ionicons name="search" size={16} color={colors.textMuted} />
+                  <TextInput
+                    value={busqueda}
+                    onChangeText={setBusqueda}
+                    placeholder="Buscar en tus bitácoras"
+                    placeholderTextColor={colors.textMuted}
+                    style={styles.buscadorInput}
+                    returnKeyType="search"
+                    accessibilityLabel="Buscar en tus bitácoras"
+                  />
+                  {busqueda ? (
+                    <TouchableOpacity
+                      onPress={() => setBusqueda("")}
+                      hitSlop={10}
+                      accessibilityRole="button"
+                      accessibilityLabel="Borrar búsqueda"
+                    >
+                      <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+                {diaFiltro ? (
                   <TouchableOpacity
-                    onPress={() => setBusqueda("")}
-                    hitSlop={10}
+                    style={styles.filtroDia}
+                    onPress={() => setDiaFiltro(null)}
                     accessibilityRole="button"
-                    accessibilityLabel="Borrar búsqueda"
+                    accessibilityLabel={`Quitar filtro de ${etiquetaDia(diaFiltro)}`}
                   >
-                    <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+                    <Text style={styles.filtroDiaTexto}>
+                      Solo {etiquetaDia(diaFiltro).toLowerCase()}
+                    </Text>
+                    <Ionicons name="close" size={14} color={colors.onPrimary} />
                   </TouchableOpacity>
                 ) : null}
-              </View>
-              {diaFiltro ? (
-                <TouchableOpacity
-                  style={styles.filtroDia}
-                  onPress={() => setDiaFiltro(null)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Quitar filtro de ${etiquetaDia(diaFiltro)}`}
-                >
-                  <Text style={styles.filtroDiaTexto}>
-                    Solo {etiquetaDia(diaFiltro).toLowerCase()}
-                  </Text>
-                  <Ionicons name="close" size={14} color={colors.onPrimary} />
-                </TouchableOpacity>
-              ) : null}
-            </>
-          ) : null
+              </>
+            ) : null}
+          </>
         }
         renderSectionHeader={({ section }) => (
           <View style={styles.seccion}>
