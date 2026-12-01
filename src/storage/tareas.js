@@ -2,6 +2,8 @@
 import AsyncStorage from "../sync/almacen";
 import { quitarActividadDeHoy, registrarActividad } from "./actividades";
 import { crearCola } from "../utils/cola";
+import { fechaLocal } from "../utils/fechas";
+import { premiar, quitarPremio } from "./personaje";
 
 // Todas las escrituras de este archivo pasan por la misma cola: así dos
 // cambios casi simultáneos no se pisan (ver utils/cola.js).
@@ -48,6 +50,7 @@ export const saveTarea = enSerie(async (tarea) => {
 
 export const toggleTarea = enSerie(async (id) => {
   const tareas = await getTareas();
+  const antes = tareas.find((t) => t.id === id);
   const actualizadas = tareas.map((t) =>
     t.id === id
       ? {
@@ -65,6 +68,24 @@ export const toggleTarea = enSerie(async (id) => {
   if (tarea) {
     if (tarea.completada) await registrarActividad("tarea", tarea);
     else await quitarActividadDeHoy("tarea", id);
+
+    // Juego: la clave lleva el día en que se completó, así desmarcarla
+    // quita justo el premio que se dio ese día.
+    if (tarea.completada) {
+      await premiar(
+        `tarea:${id}:${fechaLocal(new Date(tarea.fechaCompletada))}`,
+        {
+          tipo: `tarea_${tarea.prioridad}`,
+          texto: tarea.nombre,
+          contador: "tareas",
+        },
+      );
+    } else if (antes?.fechaCompletada) {
+      await quitarPremio(
+        `tarea:${id}:${fechaLocal(new Date(antes.fechaCompletada))}`,
+        tarea.nombre,
+      );
+    }
   }
 
   return actualizadas;

@@ -23,6 +23,8 @@ export const CLAVES_SINCRONIZADAS = new Set([
   "armario_valoraciones",
   "armario_ajustes",
   "bitacoras",
+  "comida",
+  "personaje",
 ]);
 
 const K_PENDIENTES = "__sync_pendientes";

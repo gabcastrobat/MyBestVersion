@@ -15,6 +15,8 @@ dispositivo con AsyncStorage.
 | Gastos   | Gastos por Hoy / Semana / Mes con gráfico por categoría |
 | Perfil   | Nombre, email, teléfono y foto |
 | Mi plan  | Victorias rápidas y revisión semanal (acceso desde Más) |
+| Comida   | Estilo BitePal: calorías y macros con foto o texto (IA), agua, ayuno intermitente, peso, metas calculadas y el cuy como compañero (acceso desde Más) |
+| Personaje | Gamificación estilo Habitica: nivel, XP, oro, vida, tienda de recompensas propias y logros (desde Más o la tarjeta de Hoy) |
 
 ## Arquitectura
 
@@ -63,6 +65,38 @@ escribe siempre en `dias[fecha]`, sin estado que reiniciar cada día. La primera
 vez que se abre la app tras la actualización se migra solo: las rutinas pasan a
 hábitos conservando su id (y su recordatorio) y su racha se reconstruye desde el
 historial. Quedan copias en `plan_mejora_backup_v1` y `rutinas_backup_v1`.
+
+### Gamificación (estilo Habitica)
+
+```
+src/juego/reglas.js, logros.js   →  src/storage/personaje.js  →  usePersonaje
+   (reglas puras, se prueban         (aplica, guarda en cola,      + AvisosJuego
+    con npm run test:juego)           avisa con escucharJuego)       (toast global)
+```
+
+- **Ganar**: hábito (+10 XP / +5 oro, mínimo la mitad, bono por racha hasta +50 %),
+  tareas según prioridad, comidas (hasta 6 al día), meta de agua, ayuno cumplido, peso.
+  Cada premio se guarda con una clave `tipo:id:fecha`: desmarcar lo devuelve exacto
+  y no se puede cobrar dos veces.
+- **Perder**: al abrir la app en un día nuevo (`storage/cierreDiario.js`) cada hábito
+  **diario** no cumplido quita 5 de vida (7 si es ancla). Máx. 7 días hacia atrás.
+  Vida en 0 = muerte suave: conservas el nivel, pierdes la mitad del oro y la XP del nivel.
+  Comer nunca quita vida.
+- **Gastar**: tienda con recompensas propias + poción de vida.
+
+### Comida (estilo BitePal) e IA
+
+- Todo en la clave `comida` (`src/storage/comida.js`); las fotos NO se guardan.
+- La foto se reduce a 768 px y va a `POST /api/comida/analizar`, que llama a Gemini
+  con la clave del servidor (`src/server/gemini.ts`) y devuelve alimentos con
+  calorías y macros. La app nunca ve la API key. Todo se puede corregir antes de guardar.
+- Variables nuevas: `GEMINI_API_KEY` (gratis en https://aistudio.google.com/apikey)
+  y `GEMINI_MODEL` opcional. En producción:
+
+```bash
+eas env:set --name GEMINI_API_KEY --value "<tu clave>" --environment production --visibility sensitive
+npm run api:deploy
+```
 
 ## Desarrollo
 

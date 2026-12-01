@@ -12,9 +12,12 @@ import {
 import { Boton } from "../src/components/Boton";
 import { EstadoVacio } from "../src/components/EstadoVacio";
 import { FilaMarcable } from "../src/components/FilaMarcable";
+import { TarjetaPersonaje } from "../src/components/juego/TarjetaPersonaje";
 import { TarjetaHabito } from "../src/components/TarjetaHabito";
 import { colors } from "../src/constants/colors.js";
+import { useComida } from "../src/hooks/useComida";
 import { useGastos } from "../src/hooks/useGastos";
+import { usePersonaje } from "../src/hooks/usePersonaje";
 import { usePerfil } from "../src/hooks/usePerfil";
 import { usePlan } from "../src/hooks/usePlan";
 import { useTareas } from "../src/hooks/useTareas";
@@ -76,6 +79,10 @@ export default function HoyScreen() {
   const { perfil } = usePerfil();
   const { gastos } = useGastos();
   const { plan, marcarHabito, error: errorPlan, reintentar } = usePlan();
+  // usePersonaje también hace el cierre del día (quita vida por hábitos
+  // diarios que no se cumplieron ayer) al abrir la app
+  const { personaje } = usePersonaje();
+  const { comida, totales: comidaHoy } = useComida({ reloj: false });
 
   // Marcar una tarea: vibración suave solo al completar.
   // (Los hábitos se marcan dentro de TarjetaHabito, que ya vibra por su cuenta.)
@@ -150,6 +157,9 @@ export default function HoyScreen() {
           )}
         </TouchableOpacity>
       </View>
+
+      {/* Nivel, vida, XP y oro (gamificación estilo Habitica) */}
+      <TarjetaPersonaje personaje={personaje} />
 
       {/* Progreso del día + cuy, en una sola tarjeta */}
       <View style={styles.progresoCard}>
@@ -263,6 +273,23 @@ export default function HoyScreen() {
           );
         })
       )}
+
+      {/* Calorías de hoy: fila compacta, lleva a Comida */}
+      <TouchableOpacity
+        style={styles.gastoRow}
+        onPress={() => router.push("/comida")}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={`Comido hoy: ${Math.round(comidaHoy.calorias)} de ${comida?.metas.calorias ?? 0} kilocalorías. Abrir comida`}
+      >
+        <Ionicons name="restaurant-outline" size={20} color={colors.textSecondary} />
+        <Text style={styles.gastoLabel}>Comido hoy</Text>
+        <Text style={styles.gastoMonto}>
+          {Math.round(comidaHoy.calorias)}
+          <Text style={styles.kcalMeta}> / {comida?.metas.calorias ?? "—"} kcal</Text>
+        </Text>
+        <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+      </TouchableOpacity>
 
       {/* Gasto de hoy: fila compacta, lleva a Gastos */}
       <TouchableOpacity
@@ -401,4 +428,5 @@ const styles = StyleSheet.create({
   },
   gastoLabel: { flex: 1, fontSize: 14, color: colors.textSecondary },
   gastoMonto: { fontSize: 16, fontWeight: "700", color: colors.text },
+  kcalMeta: { fontSize: 12, fontWeight: "400", color: colors.textSecondary },
 });

@@ -14,6 +14,20 @@ const DESTINOS = [
     nuevo: true,
   },
   {
+    ruta: "/comida",
+    icono: "restaurant-outline",
+    titulo: "Comida",
+    sub: "Calorías con foto, macros, agua, ayuno y peso",
+    nuevo: true,
+  },
+  {
+    ruta: "/personaje",
+    icono: "shield-half-outline",
+    titulo: "Personaje",
+    sub: "Nivel, vida, oro, tienda de recompensas y logros",
+    nuevo: true,
+  },
+  {
     ruta: "/armario",
     icono: "shirt-outline",
     titulo: "Armario",

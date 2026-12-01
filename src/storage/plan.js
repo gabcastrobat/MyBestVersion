@@ -8,6 +8,7 @@ import {
   registrarActividad,
 } from "./actividades";
 import { crearCola } from "../utils/cola";
+import { premiar, quitarPremio } from "./personaje";
 
 // Todas las escrituras de este archivo pasan por la misma cola: así dos
 // cambios casi simultáneos no se pisan (ver utils/cola.js).
@@ -226,6 +227,19 @@ export const marcarHabitoHoy = enSerie(async (id, tipo) => {
   const item = { id, nombre: habito.nombre, categoria: habito.categoria };
   if (desmarcar) await quitarActividadDeHoy("habito", id);
   else await registrarActividad("habito", item);
+
+  // Juego: XP y oro (con bono por racha). Si cambia de "mínimo" a "completo"
+  // primero se quita el premio anterior y luego se da el nuevo.
+  const clave = `habito:${id}:${fecha}`;
+  if (habito.dias[fecha]) await quitarPremio(clave, habito.nombre);
+  if (!desmarcar) {
+    await premiar(clave, {
+      tipo: tipo === "minimo" ? "habito_minimo" : "habito_completo",
+      texto: `${habito.nombre}${tipo === "minimo" ? " (mínimo)" : ""}`,
+      contador: "habitos",
+      racha: racha(actualizado),
+    });
+  }
 
   return plan;
 });
