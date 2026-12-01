@@ -11,7 +11,7 @@ import { reprogramarAlarmas } from "../src/storage/programadorAlarmas";
 import { SesionProvider, useSesion } from "../src/sync/sesion";
 
 // Las 5 pestañas visibles, en el orden en que aparecen en la barra.
-// Lo demás (Plan, Gym, Alarmas, Gastos, Armario, Perfil) se llega desde "Más".
+// Lo demás (Bitácoras, Plan, Gym, Alarmas, Gastos, Armario, Perfil) se llega desde "Más".
 const PESTANAS = [
   { name: "index", title: "Hoy", icon: "today-outline" },
   // La ruta se sigue llamando "rutinas" (las notificaciones guardadas apuntan ahí)
@@ -25,6 +25,7 @@ const PESTANAS = [
 // `atras: true` les agrega una flecha de volver en el encabezado.
 // "entreno" (entreno en curso) no la lleva: no se debe abandonar por error.
 const OCULTAS = [
+  { name: "bitacoras", title: "Bitácoras", atras: true },
   { name: "plan", title: "Mi plan", atras: true },
   { name: "gimnasio", title: "Gym", atras: true },
   { name: "alarmas", title: "Alarmas", atras: true },

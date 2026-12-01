@@ -7,11 +7,17 @@ import { colors } from "../src/constants/colors.js";
 // Para agregar uno: la pantalla debe existir en app/ y estar en OCULTAS de _layout.
 const DESTINOS = [
   {
+    ruta: "/bitacoras",
+    icono: "book-outline",
+    titulo: "Bitácoras",
+    sub: "Tu diario: lo que pensaste, sentiste y aprendiste cada día",
+    nuevo: true,
+  },
+  {
     ruta: "/armario",
     icono: "shirt-outline",
     titulo: "Armario",
     sub: "Tu outfit del día según el clima, tus colores y tu ánimo",
-    nuevo: true,
   },
   {
     ruta: "/plan",
