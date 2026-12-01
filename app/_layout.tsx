@@ -9,11 +9,12 @@ import { colors } from "../src/constants/colors";
 import { useNotificationObserver } from "../src/hooks/useNotificationObserver";
 import { pedirPermisos } from "../src/storage/notificaciones";
 import { reprogramarAlarmas } from "../src/storage/programadorAlarmas";
-import { SesionProvider, useSesion } from "../src/sync/sesion";
+import { reprogramarRecordatorioBitacora } from "../src/storage/recordatorioBitacora";
+import { SesionProvider, useSesion, useVersionDatos } from "../src/sync/sesion";
 
 // Las 5 pestañas visibles, en el orden en que aparecen en la barra.
-// Lo demás (Comida, Personaje, Plan, Gym, Alarmas, Gastos, Armario, Perfil)
-// se llega desde "Más" (Personaje también desde la tarjeta de Hoy).
+// Lo demás (Bitácoras, Comida, Personaje, Plan, Gym, Alarmas, Gastos, Armario,
+// Perfil) se llega desde "Más" (Personaje también desde la tarjeta de Hoy).
 const PESTANAS = [
   { name: "index", title: "Hoy", icon: "today-outline" },
   // La ruta se sigue llamando "rutinas" (las notificaciones guardadas apuntan ahí)
@@ -27,6 +28,7 @@ const PESTANAS = [
 // `atras: true` les agrega una flecha de volver en el encabezado.
 // "entreno" (entreno en curso) no la lleva: no se debe abandonar por error.
 const OCULTAS = [
+  { name: "bitacoras", title: "Bitácoras", atras: true },
   { name: "comida", title: "Comida", atras: true },
   { name: "personaje", title: "Personaje", atras: true },
   { name: "plan", title: "Mi plan", atras: true },
@@ -71,6 +73,15 @@ function SegunSesion() {
 function AppPrincipal() {
   useNotificationObserver();
   const router = useRouter();
+  const versionDatos = useVersionDatos();
+
+  // Recordatorio de bitácora: se reprograma al abrir la app (corre la ventana
+  // de avisos hacia adelante) y cuando llegan bitácoras de otro dispositivo
+  // (si ya escribiste hoy en otro celular, aquí tampoco avisa).
+  useEffect(() => {
+    if (versionDatos < 0) return;
+    reprogramarRecordatorioBitacora();
+  }, [versionDatos]);
 
   useEffect(() => {
     // Primero el permiso de notificaciones; después se vuelven a programar

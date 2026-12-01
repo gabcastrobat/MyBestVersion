@@ -1,7 +1,7 @@
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
-const CHANNEL_ID = "recordatorios";
+export const CHANNEL_ID = "recordatorios";
 
 // Cómo se muestran las notificaciones cuando la app está abierta (SDK 53+)
 Notifications.setNotificationHandler({
