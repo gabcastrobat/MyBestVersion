@@ -9,6 +9,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
+    "test:juego": "node scripts/probar-juego.mjs",
     "db:migrar": "node --env-file=.env.local scripts/migrar.mjs",
     "api:deploy": "expo export --platform web && eas deploy --prod --environment production"
   },

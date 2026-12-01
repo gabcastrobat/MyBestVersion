@@ -1,0 +1,186 @@
+// Análisis de comida con Gemini. SOLO servidor: la API key nunca llega a la app.
+//
+// Variables de entorno (en .env.local y en EAS → production):
+//   GEMINI_API_KEY  → https://aistudio.google.com/apikey
+//   GEMINI_MODEL    → opcional; por defecto MODELO_POR_DEFECTO
+
+const MODELO_POR_DEFECTO = "gemini-3.5-flash-lite";
+const URL_API = "https://generativelanguage.googleapis.com/v1beta/models";
+
+export type ItemComida = {
+  nombre: string;
+  porcion: string;
+  calorias: number;
+  proteina: number;
+  carbohidratos: number;
+  grasa: number;
+};
+
+export type Analisis = {
+  esComida: boolean;
+  nombre: string;
+  items: ItemComida[];
+  nota: string;
+};
+
+const INSTRUCCIONES = `Eres un nutricionista que estima calorías y macronutrientes de comidas.
+Responde SIEMPRE en español.
+- Separa la comida en sus alimentos principales (máximo 8).
+- Para cada alimento estima la porción que se ve o se describe (en gramos, unidades o tazas),
+  sus calorías (kcal) y sus gramos de proteína, carbohidratos y grasa.
+- Usa porciones y recetas típicas de Colombia y Latinoamérica cuando aplique
+  (arepa, bandeja paisa, empanada, patacón, ajiaco, etc.).
+- Si la porción no es clara, elige la más común y dilo en "nota".
+- "nombre" es un nombre corto para toda la comida (ej: "Arroz con pollo y ensalada").
+- Si la imagen o el texto NO es comida, pon esComida=false e items vacío.
+- No juzgues la comida como buena o mala.`;
+
+// Esquema de la respuesta (subconjunto de OpenAPI que acepta Gemini)
+const ESQUEMA = {
+  type: "OBJECT",
+  properties: {
+    esComida: { type: "BOOLEAN" },
+    nombre: { type: "STRING" },
+    nota: { type: "STRING" },
+    items: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          nombre: { type: "STRING" },
+          porcion: { type: "STRING" },
+          calorias: { type: "NUMBER" },
+          proteina: { type: "NUMBER" },
+          carbohidratos: { type: "NUMBER" },
+          grasa: { type: "NUMBER" },
+        },
+        required: [
+          "nombre",
+          "porcion",
+          "calorias",
+          "proteina",
+          "carbohidratos",
+          "grasa",
+        ],
+      },
+    },
+  },
+  required: ["esComida", "nombre", "items", "nota"],
+};
+
+export class ErrorIA extends Error {
+  constructor(
+    mensaje: string,
+    public status: number,
+  ) {
+    super(mensaje);
+  }
+}
+
+const num = (v: unknown, max: number, dec = 0) => {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  const f = 10 ** dec;
+  return Math.min(max, Math.round(n * f) / f);
+};
+
+// La IA puede inventar campos o números raros: se limpia todo antes de devolverlo
+function limpiar(crudo: any): Analisis {
+  const items: ItemComida[] = Array.isArray(crudo?.items)
+    ? crudo.items.slice(0, 8).map((i: any) => ({
+        nombre: String(i?.nombre ?? "Alimento").slice(0, 80),
+        porcion: String(i?.porcion ?? "").slice(0, 40),
+        calorias: num(i?.calorias, 5000),
+        proteina: num(i?.proteina, 500, 1),
+        carbohidratos: num(i?.carbohidratos, 800, 1),
+        grasa: num(i?.grasa, 400, 1),
+      }))
+    : [];
+  return {
+    esComida: crudo?.esComida !== false && items.length > 0,
+    nombre: String(crudo?.nombre ?? "").slice(0, 80),
+    items,
+    nota: String(crudo?.nota ?? "").slice(0, 300),
+  };
+}
+
+/**
+ * Analiza una foto (JPEG en base64, sin el prefijo data:) y/o una descripción.
+ */
+export async function analizarComida({
+  imagen,
+  texto,
+}: {
+  imagen?: string;
+  texto?: string;
+}): Promise<Analisis> {
+  const clave = process.env.GEMINI_API_KEY;
+  if (!clave)
+    throw new ErrorIA(
+      "El análisis con IA no está configurado en el servidor.",
+      503,
+    );
+  const modelo = process.env.GEMINI_MODEL || MODELO_POR_DEFECTO;
+
+  const parts: object[] = [];
+  if (imagen)
+    parts.push({ inline_data: { mime_type: "image/jpeg", data: imagen } });
+  parts.push({
+    text: texto
+      ? `Comida descrita por el usuario: "${texto}". ${imagen ? "Usa también la foto." : ""}`
+      : "Analiza la comida de la foto.",
+  });
+
+  let res: Response;
+  try {
+    res = await fetch(
+      `${URL_API}/${encodeURIComponent(modelo)}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": clave,
+        },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: INSTRUCCIONES }] },
+          contents: [{ role: "user", parts }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseSchema: ESQUEMA,
+            temperature: 0.2,
+          },
+        }),
+      },
+    );
+  } catch {
+    throw new ErrorIA("No se pudo contactar el servicio de IA.", 502);
+  }
+
+  if (res.status === 429)
+    throw new ErrorIA(
+      "La IA está ocupada (límite de uso). Intenta en un minuto.",
+      429,
+    );
+  if (!res.ok) {
+    const detalle = await res.text().catch(() => "");
+    console.log("Gemini respondió", res.status, detalle.slice(0, 500));
+    throw new ErrorIA(
+      "La IA no pudo analizar la comida. Intenta otra vez.",
+      502,
+    );
+  }
+
+  const datos: any = await res.json();
+  const textoRespuesta: string =
+    datos?.candidates?.[0]?.content?.parts
+      ?.map((p: any) => p?.text ?? "")
+      .join("") ?? "";
+  try {
+    return limpiar(JSON.parse(textoRespuesta));
+  } catch {
+    throw new ErrorIA(
+      "La IA respondió algo que no se pudo leer. Intenta otra vez.",
+      502,
+    );
+  }
+}
