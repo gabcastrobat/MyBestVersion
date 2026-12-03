@@ -22,6 +22,7 @@ import {
   personajeInicial,
   POCION,
   premiosDelDia,
+  tocaElDia,
   revertir,
   xpParaSubir,
 } from "../src/juego/reglas.js";
@@ -106,6 +107,24 @@ prueba("Hábitos fallados: solo diarios, activos y que ya existían ese día", (
     { id: idCreado("2026-11-01"), nombre: "Viejo", estado: "automatico", metaSemanal: 7, dias: {} },
   ];
   assert.deepEqual(habitosFallados(habitos, "2026-11-29").map((h) => h.nombre), ["Leer"]);
+});
+
+prueba("Días fijos: solo fallan los días que tocan", () => {
+  const lunesYMiercoles = {
+    id: idCreado(new Date(2026, 9, 1)),
+    nombre: "Gym",
+    estado: "activo",
+    metaSemanal: 2,
+    diasProgramados: [1, 3],
+    dias: {},
+  };
+  assert.equal(tocaElDia(lunesYMiercoles, "2026-11-30"), true); // lunes
+  assert.equal(tocaElDia(lunesYMiercoles, "2026-12-01"), false); // martes
+  assert.equal(habitosFallados([lunesYMiercoles], "2026-11-30").length, 1);
+  assert.equal(habitosFallados([lunesYMiercoles], "2026-12-01").length, 0);
+  // Sin días fijos y meta < 7: nunca falla un día suelto
+  const flexible = { ...lunesYMiercoles, diasProgramados: null, metaSemanal: 3 };
+  assert.equal(habitosFallados([flexible], "2026-11-30").length, 0);
 });
 
 prueba("Cierre: quita vida por cada día pendiente (máx. 7) y solo una vez", () => {

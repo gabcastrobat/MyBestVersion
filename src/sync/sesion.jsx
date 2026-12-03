@@ -2,6 +2,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { reprogramarAlarmas } from "../storage/programadorAlarmas";
+import {
+  cancelarRecordatoriosHabitos,
+  reprogramarRecordatoriosHabitos,
+} from "../storage/recordatoriosHabitos";
 import almacen from "./almacen";
 import { llamar } from "./api";
 import {
@@ -33,6 +37,8 @@ export function SesionProvider({ children }) {
     if (claves.includes("alarmas")) {
       reprogramarAlarmas().catch((e) => console.log("Error programando alarmas:", e));
     }
+    // Hábitos creados, editados o borrados en otro dispositivo
+    if (claves.includes("plan_mejora")) reprogramarRecordatoriosHabitos();
   }, []);
 
   const olvidarSesion = useCallback(async () => {
@@ -92,6 +98,7 @@ export function SesionProvider({ children }) {
     await sincronizarAhora();
     await completarPerfil(u);
     reprogramarAlarmas().catch(() => {});
+    reprogramarRecordatoriosHabitos();
     setVersionDatos((v) => v + 1);
   }
 
@@ -132,6 +139,7 @@ export function SesionProvider({ children }) {
         await borrarDatosLocales();
         await olvidarSesion();
         await reprogramarAlarmas().catch(() => {});
+        await cancelarRecordatoriosHabitos().catch(() => {});
         setVersionDatos((v) => v + 1);
       },
       /**
@@ -150,6 +158,7 @@ export function SesionProvider({ children }) {
         await borrarDatosLocales();
         await olvidarSesion();
         await reprogramarAlarmas().catch(() => {});
+        await cancelarRecordatoriosHabitos().catch(() => {});
         setVersionDatos((v) => v + 1);
       },
     }),

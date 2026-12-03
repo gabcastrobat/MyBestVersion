@@ -11,7 +11,7 @@
 // `efecto` es lo que la app muestra en el aviso: { xp, oro, hp, subioNivel,
 // bajoNivel, murio, logros: [...] }.
 
-import { diaAnterior, fechaLocal } from "../utils/fechas.js";
+import { diaAnterior, diaSemana, fechaLocal } from "../utils/fechas.js";
 import { revisarLogros } from "./logros.js";
 
 export const HP_MAX = 50;
@@ -360,13 +360,23 @@ export function danar(p, cantidad, texto, ahora = new Date()) {
 }
 
 /**
- * Hábitos diarios que no se cumplieron en `fecha`. Solo cuentan los activos
- * con meta de 7 días por semana (los de "3 veces por semana" no castigan un
- * día suelto) y que ya existían ese día.
+ * ¿El hábito "tocaba" ese día, de modo que no hacerlo cuenta como fallo?
+ * - Con días fijos (ej: lunes, miércoles y viernes): solo esos días.
+ * - Sin días fijos: solo los diarios (meta de 7). Los de "3 veces por
+ *   semana" no castigan un día suelto.
+ */
+export function tocaElDia(h, fecha) {
+  if (h.estado !== "activo") return false;
+  if (h.diasProgramados?.length) return h.diasProgramados.includes(diaSemana(fecha));
+  return (h.metaSemanal ?? 7) >= 7;
+}
+
+/**
+ * Hábitos que tocaban en `fecha`, no se cumplieron y ya existían ese día.
  */
 export function habitosFallados(habitos, fecha) {
   return habitos.filter((h) => {
-    if (h.estado !== "activo" || (h.metaSemanal ?? 7) < 7) return false;
+    if (!tocaElDia(h, fecha)) return false;
     if (h.dias?.[fecha]) return false;
     // El id empieza con el momento en que se creó (Date.now())
     const creado = Number(String(h.id).split("-")[0]);
@@ -422,9 +432,7 @@ export function cerrarDias(p, habitos, extra = {}, ahora = new Date()) {
       efecto.murio = efecto.murio || res.efecto.murio;
       efecto.logros.push(...res.efecto.logros);
     }
-    const diarios = habitos.filter(
-      (h) => h.estado === "activo" && (h.metaSemanal ?? 7) >= 7,
-    );
+    const diarios = habitos.filter((h) => tocaElDia(h, fecha));
     const perfecto =
       diarios.length > 0 &&
       fallados.length === 0 &&

@@ -351,7 +351,7 @@ export default function PersonajeScreen() {
             <Regla
               icono="heart-dislike"
               color={COLORES_JUEGO.hp}
-              texto={`Cada hábito DIARIO que no haces te quita ${DANO.normal} de vida (${DANO.ancla} si es ancla). Se revisa al abrir la app al día siguiente. Los de "x días por semana" no quitan vida.`}
+              texto={`Cada hábito DIARIO que no haces te quita ${DANO.normal} de vida (${DANO.ancla} si es ancla). Los de días fijos solo cuentan esos días. Se revisa al abrir la app al día siguiente. Los de "x veces por semana" no quitan vida.`}
             />
             <Regla
               icono="bed"

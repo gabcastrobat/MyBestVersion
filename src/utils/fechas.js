@@ -47,3 +47,9 @@ export function diaAnterior(fecha) {
   const [a, m, d] = fecha.split("-").map(Number);
   return fechaLocal(new Date(a, m - 1, d - 1));
 }
+
+// Día de la semana de una fecha "YYYY-MM-DD": 0 = domingo ... 6 = sábado
+export function diaSemana(fecha) {
+  const [a, m, d] = fecha.split("-").map(Number);
+  return new Date(a, m - 1, d).getDay();
+}
