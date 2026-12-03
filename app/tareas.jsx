@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Alert,
   FlatList,
@@ -9,14 +9,19 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 import { BottomSheet } from "../src/components/BottomSheet";
 import { Boton } from "../src/components/Boton";
 import { Campo } from "../src/components/Campo";
 import { Contadores } from "../src/components/Contadores";
+import { EstadoError } from "../src/components/EstadoError";
 import { EstadoVacio } from "../src/components/EstadoVacio";
 import { FilaMarcable } from "../src/components/FilaMarcable";
 import { colors } from "../src/constants/colors.js";
+import { useCargaEnFoco } from "../src/hooks/useCargaEnFoco";
 import { useTareas } from "../src/hooks/useTareas";
+import { getHistorial } from "../src/storage/actividades";
+import { hoy, sumarDias } from "../src/utils/fechas";
 
 const prioridadConfig = {
   Alta: { color: colors.danger, icon: "arrow-up-circle-outline" },
@@ -24,8 +29,26 @@ const prioridadConfig = {
   Baja: { color: colors.success, icon: "arrow-down-circle-outline" },
 };
 
+// Tareas completadas en días anteriores (el reset diario las quita de la
+// lista, pero quedan en el historial de actividades)
+const leerCompletadas = () => getHistorial("tarea", 60);
+
+function etiquetaDia(fecha) {
+  if (fecha === hoy()) return "Hoy";
+  if (fecha === sumarDias(hoy(), -1)) return "Ayer";
+  const [a, m, d] = fecha.split("-").map(Number);
+  return new Date(a, m - 1, d).toLocaleDateString("es-CO", {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+  });
+}
+
 export default function TareasScreen() {
-  const { tareas, agregar, toggle, editar, eliminar } = useTareas();
+  const { tareas, error: errorCarga, reintentar, agregar, toggle, editar, eliminar } =
+    useTareas();
+  const { datos: completadas } = useCargaEnFoco(leerCompletadas, []);
+  const [verCompletadas, setVerCompletadas] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [nombre, setNombre] = useState("");
   const [prioridad, setPrioridad] = useState("Media");
@@ -33,6 +56,8 @@ export default function TareasScreen() {
   // Así el MISMO modal sirve para crear y para editar.
   const [editandoId, setEditandoId] = useState(null);
   const [error, setError] = useState("");
+  // Fila deslizada abierta: se cierra si cancelas el borrado
+  const abiertas = useRef({});
 
   function abrirNueva() {
     setEditandoId(null);
@@ -43,6 +68,7 @@ export default function TareasScreen() {
   }
 
   function abrirEdicion(tarea) {
+    Haptics.selectionAsync().catch(() => {});
     setEditandoId(tarea.id);
     setNombre(tarea.nombre);
     setPrioridad(tarea.prioridad);
@@ -72,18 +98,44 @@ export default function TareasScreen() {
   }
 
   function confirmarEliminar(tarea) {
-    Alert.alert("Eliminar tarea", `¿Borrar "${tarea.nombre}"?`, [
-      { text: "Cancelar", style: "cancel" },
-      {
-        text: "Eliminar",
-        style: "destructive",
-        onPress: () => eliminar(tarea.id),
-      },
-    ]);
+    const cerrar = () => abiertas.current[tarea.id]?.close();
+    Alert.alert(
+      "Eliminar tarea",
+      `¿Borrar "${tarea.nombre}"?`,
+      [
+        { text: "Cancelar", style: "cancel", onPress: cerrar },
+        {
+          text: "Eliminar",
+          style: "destructive",
+          onPress: () => eliminar(tarea.id),
+        },
+      ],
+      { cancelable: true, onDismiss: cerrar },
+    );
   }
 
   const pendientes = tareas.filter((t) => !t.completada);
   const hechas = tareas.filter((t) => t.completada);
+
+  // Completadas de días anteriores, agrupadas por día
+  const anteriores = [];
+  for (const a of completadas) {
+    if (a.fecha === hoy()) continue; // las de hoy siguen en la lista
+    const ultimo = anteriores[anteriores.length - 1];
+    if (ultimo?.fecha === a.fecha) ultimo.items.push(a);
+    else anteriores.push({ fecha: a.fecha, items: [a] });
+  }
+
+  if (errorCarga && tareas.length === 0) {
+    return (
+      <View style={[styles.container, styles.centrado]}>
+        <EstadoError
+          mensaje="No se pudieron cargar tus tareas. Siguen guardadas en el teléfono."
+          onReintentar={reintentar}
+        />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -99,6 +151,13 @@ export default function TareasScreen() {
         data={[...pendientes, ...hechas]}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.lista}
+        ListHeaderComponent={
+          tareas.length > 0 ? (
+            <Text style={styles.pista}>
+              Toca para completar · mantén para editar · desliza para borrar
+            </Text>
+          ) : null
+        }
         ListEmptyComponent={
           <EstadoVacio
             icono="checkmark-done-outline"
@@ -106,94 +165,124 @@ export default function TareasScreen() {
             subtitulo="Agrega tu primera tarea del día"
           />
         }
-        renderItem={({ item }) => {
-          const cfg = prioridadConfig[item.prioridad];
-          return (
-            <FilaMarcable
-              completada={item.completada}
-              onPress={() => handleToggle(item)}
-              etiqueta={`${item.nombre}, prioridad ${item.prioridad}`}
-              izquierda={
-                <>
-                  <View
-                    style={[
-                      styles.prioridadBar,
-                      { backgroundColor: cfg.color },
-                    ]}
-                  />
-                  <View
-                    style={[
-                      styles.checkBox,
-                      item.completada && {
-                        backgroundColor: colors.success,
-                        borderColor: colors.success,
-                      },
-                    ]}
-                  >
-                    {item.completada && (
-                      <Ionicons
-                        name="checkmark"
-                        size={14}
-                        color={colors.onPrimary}
-                      />
-                    )}
-                  </View>
-                </>
-              }
-              acciones={
-                <>
-                  <TouchableOpacity
-                    onPress={() => abrirEdicion(item)}
-                    style={styles.accionBtn}
-                    hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Editar tarea ${item.nombre}`}
-                  >
-                    <Ionicons
-                      name="create-outline"
-                      size={17}
-                      color={colors.textMuted}
-                    />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => confirmarEliminar(item)}
-                    style={styles.deleteBtn}
-                    hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Eliminar tarea ${item.nombre}`}
-                  >
-                    <Ionicons
-                      name="trash-outline"
-                      size={17}
-                      color={colors.textMuted}
-                    />
-                  </TouchableOpacity>
-                </>
-              }
-            >
-              <View style={styles.cardInfo}>
-                <Text
-                  style={[styles.nombre, item.completada && styles.completada]}
-                >
-                  {item.nombre}
+        ListFooterComponent={
+          anteriores.length > 0 ? (
+            <View style={styles.completadasBox}>
+              <TouchableOpacity
+                style={styles.completadasHeader}
+                onPress={() => setVerCompletadas((v) => !v)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: verCompletadas }}
+              >
+                <Ionicons
+                  name="trophy-outline"
+                  size={16}
+                  color={colors.textSecondary}
+                />
+                <Text style={styles.completadasTitulo}>
+                  Completadas antes
                 </Text>
-                <View style={styles.tagRow}>
-                  <Ionicons
-                    name={cfg.icon}
-                    size={12}
-                    color={item.completada ? colors.textMuted : cfg.color}
-                  />
-                  <Text
-                    style={[
-                      styles.prioridadText,
-                      { color: item.completada ? colors.textMuted : cfg.color },
-                    ]}
-                  >
-                    {item.prioridad}
-                  </Text>
+                <Ionicons
+                  name={verCompletadas ? "chevron-up" : "chevron-down"}
+                  size={18}
+                  color={colors.textSecondary}
+                />
+              </TouchableOpacity>
+              {verCompletadas &&
+                anteriores.map((d) => (
+                  <View key={d.fecha} style={styles.completadasDia}>
+                    <Text style={styles.completadasFecha}>
+                      {etiquetaDia(d.fecha)}
+                    </Text>
+                    {d.items.map((a) => (
+                      <Text key={a.id} style={styles.completadaItem}>
+                        ✓ {a.nombre}
+                      </Text>
+                    ))}
+                  </View>
+                ))}
+            </View>
+          ) : null
+        }
+        renderItem={({ item }) => {
+          const cfg = prioridadConfig[item.prioridad] ?? prioridadConfig.Media;
+          return (
+            <ReanimatedSwipeable
+              ref={(r) => {
+                abiertas.current[item.id] = r;
+              }}
+              friction={2}
+              rightThreshold={60}
+              overshootRight={false}
+              renderRightActions={() => (
+                <View style={styles.borrarFondo}>
+                  <Ionicons name="trash-outline" size={20} color="#fff" />
+                  <Text style={styles.borrarTexto}>Borrar</Text>
                 </View>
-              </View>
-            </FilaMarcable>
+              )}
+              onSwipeableOpen={() => confirmarEliminar(item)}
+            >
+              <FilaMarcable
+                completada={item.completada}
+                onPress={() => handleToggle(item)}
+                onLongPress={() => abrirEdicion(item)}
+                etiqueta={`${item.nombre}, prioridad ${item.prioridad}`}
+                accionesLector={[
+                  { nombre: "editar", etiqueta: "Editar", onPress: () => abrirEdicion(item) },
+                  { nombre: "borrar", etiqueta: "Borrar", onPress: () => confirmarEliminar(item) },
+                ]}
+                izquierda={
+                  <>
+                    <View
+                      style={[
+                        styles.prioridadBar,
+                        { backgroundColor: cfg.color },
+                      ]}
+                    />
+                    <View
+                      style={[
+                        styles.checkBox,
+                        item.completada && {
+                          backgroundColor: colors.success,
+                          borderColor: colors.success,
+                        },
+                      ]}
+                    >
+                      {item.completada && (
+                        <Ionicons
+                          name="checkmark"
+                          size={14}
+                          color={colors.onPrimary}
+                        />
+                      )}
+                    </View>
+                  </>
+                }
+              >
+                <View style={styles.cardInfo}>
+                  <Text
+                    style={[styles.nombre, item.completada && styles.completada]}
+                  >
+                    {item.nombre}
+                  </Text>
+                  <View style={styles.tagRow}>
+                    <Ionicons
+                      name={cfg.icon}
+                      size={12}
+                      color={item.completada ? colors.textMuted : cfg.color}
+                    />
+                    <Text
+                      style={[
+                        styles.prioridadText,
+                        { color: item.completada ? colors.textMuted : cfg.color },
+                      ]}
+                    >
+                      {item.prioridad}
+                    </Text>
+                  </View>
+                </View>
+              </FilaMarcable>
+            </ReanimatedSwipeable>
           );
         }}
       />
@@ -285,7 +374,37 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginHorizontal: 12,
   },
-  cardInfo: { paddingVertical: 14 },
+  cardInfo: { paddingVertical: 14, paddingRight: 14 },
+  centrado: { justifyContent: "center" },
+  pista: { fontSize: 11, color: colors.textMuted, marginBottom: 10, textAlign: "center" },
+  borrarFondo: {
+    backgroundColor: colors.danger,
+    borderRadius: 14,
+    marginBottom: 10,
+    marginLeft: 8,
+    width: 96,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+  },
+  borrarTexto: { color: "#fff", fontSize: 12, fontWeight: "600" },
+  completadasBox: { marginTop: 16 },
+  completadasHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 44,
+  },
+  completadasTitulo: { flex: 1, color: colors.text, fontSize: 15, fontWeight: "600" },
+  completadasDia: { marginTop: 8 },
+  completadasFecha: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    fontWeight: "600",
+    marginBottom: 4,
+    textTransform: "capitalize",
+  },
+  completadaItem: { color: colors.textMuted, fontSize: 14, paddingVertical: 2 },
   nombre: {
     fontSize: 15,
     fontWeight: "500",
@@ -295,8 +414,6 @@ const styles = StyleSheet.create({
   completada: { textDecorationLine: "line-through", color: colors.textMuted },
   tagRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   prioridadText: { fontSize: 12, fontWeight: "500" },
-  accionBtn: { paddingVertical: 14, paddingHorizontal: 10 },
-  deleteBtn: { padding: 14, paddingLeft: 10 },
 
   fab: {
     position: "absolute",

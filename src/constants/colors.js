@@ -14,4 +14,8 @@ export const colors = {
   success: "#44ff88",
   warning: "#ffaa00",
   info: "#4488ff",
+  // Acento de la marca (lila): lo nuevo, el nivel del personaje, la
+  // bitácora, el armario. Un solo acento para que la app se vea como una.
+  accent: "#C6A8FF",
+  onAccent: "#111111", // texto/icono sobre accent
 };

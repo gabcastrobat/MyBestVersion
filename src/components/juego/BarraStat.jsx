@@ -8,7 +8,7 @@ export const COLORES_JUEGO = {
   hp: "#ff5c6c",
   xp: "#ffc94a",
   oro: "#f7b500",
-  nivel: "#C6A8FF",
+  nivel: colors.accent,
 };
 
 // Icono del oro en toda la app

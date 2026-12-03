@@ -68,7 +68,7 @@ export function TarjetaRecordatorio() {
           <Ionicons
             name={ajustes.activo ? "notifications" : "notifications-off-outline"}
             size={18}
-            color={ajustes.activo ? "#C6A8FF" : colors.textMuted}
+            color={ajustes.activo ? colors.accent : colors.textMuted}
           />
         </View>
         <View style={styles.info}>
@@ -82,7 +82,7 @@ export function TarjetaRecordatorio() {
         <Switch
           value={ajustes.activo}
           onValueChange={alternar}
-          trackColor={{ false: colors.input, true: "#C6A8FF" }}
+          trackColor={{ false: colors.input, true: colors.accent }}
           thumbColor={colors.text}
           accessibilityLabel="Recordatorio nocturno"
         />
@@ -154,5 +154,5 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   horaTexto: { flex: 1, color: colors.text, fontSize: 13 },
-  cambiar: { color: "#C6A8FF", fontSize: 13, fontWeight: "600" },
+  cambiar: { color: colors.accent, fontSize: 13, fontWeight: "600" },
 });

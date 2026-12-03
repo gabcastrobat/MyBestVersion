@@ -1,21 +1,26 @@
 import { Ionicons } from "@expo/vector-icons";
+import DateTimePicker from "@react-native-community/datetimepicker";
 import { useState } from "react";
 import {
   Alert,
   FlatList,
-  Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { BottomSheet } from "../src/components/BottomSheet";
+import { Boton } from "../src/components/Boton";
+import { Campo } from "../src/components/Campo";
+import { EstadoError } from "../src/components/EstadoError";
 import { GastosPorCategoria } from "../src/components/GastosPorCategoria";
 import { colors } from "../src/constants/colors.js";
-import { useKeyboardOverlap } from "../src/hooks/useKeyboardOverlap";
+import { espacio, radio } from "../src/constants/tema";
 import { useGastos } from "../src/hooks/useGastos";
-import { inicioSemana } from "../src/utils/fechas";
+import { fechaLocal, hoy, inicioSemana, sumarDias } from "../src/utils/fechas";
+import { montoParaEditar, parseMonto } from "../src/utils/montos";
 
 const categoriaConfig = {
   Comida: { icon: "fast-food-outline", color: "#ff6b6b" },
@@ -25,204 +30,272 @@ const categoriaConfig = {
   Salud: { icon: "medkit-outline", color: "#44ff88" },
   Otro: { icon: "ellipsis-horizontal-outline", color: "#888888" },
 };
+const categorias = Object.keys(categoriaConfig);
 
-const vistas = ["Hoy", "Semana", "Mes"];
+const VISTAS = ["Día", "Semana", "Mes"];
+
+// "YYYY-MM-DD" → Date a medianoche local
+function aDate(fecha) {
+  const [a, m, d] = fecha.split("-").map(Number);
+  return new Date(a, m - 1, d);
+}
+
+/**
+ * Rango del periodo que se está viendo. `desplazamiento` 0 = el actual,
+ * -1 = el anterior, etc. Devuelve { desde, hasta } en "YYYY-MM-DD"
+ * (hasta = primer día que YA NO entra) y el texto para mostrar.
+ */
+function periodo(vista, desplazamiento) {
+  if (vista === "Día") {
+    const desde = sumarDias(hoy(), desplazamiento);
+    const texto =
+      desplazamiento === 0
+        ? "Hoy"
+        : desplazamiento === -1
+          ? "Ayer"
+          : aDate(desde).toLocaleDateString("es-CO", {
+              weekday: "short",
+              day: "numeric",
+              month: "short",
+            });
+    return { desde, hasta: sumarDias(desde, 1), texto };
+  }
+  if (vista === "Semana") {
+    const desde = sumarDias(inicioSemana(), 7 * desplazamiento);
+    const fin = sumarDias(desde, 6);
+    const corto = (f) =>
+      aDate(f).toLocaleDateString("es-CO", { day: "numeric", month: "short" });
+    const texto =
+      desplazamiento === 0
+        ? "Esta semana"
+        : desplazamiento === -1
+          ? "Semana pasada"
+          : `${corto(desde)} – ${corto(fin)}`;
+    return { desde, hasta: sumarDias(desde, 7), texto };
+  }
+  const base = new Date();
+  const inicio = new Date(base.getFullYear(), base.getMonth() + desplazamiento, 1);
+  const siguiente = new Date(inicio.getFullYear(), inicio.getMonth() + 1, 1);
+  const texto = inicio.toLocaleDateString("es-CO", { month: "long", year: "numeric" });
+  return { desde: fechaLocal(inicio), hasta: fechaLocal(siguiente), texto };
+}
+
+// Fecha del gasto para la lista: en la vista Día solo la hora
 function formatFecha(isoString, vista) {
   const d = new Date(isoString);
-  const dias = [
-    "Domingo",
-    "Lunes",
-    "Martes",
-    "Miércoles",
-    "Jueves",
-    "Viernes",
-    "Sábado",
-  ];
-  const meses = [
-    "Ene",
-    "Feb",
-    "Mar",
-    "Abr",
-    "May",
-    "Jun",
-    "Jul",
-    "Ago",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dic",
-  ];
-  const periodo = d.getHours() >= 12 ? "PM" : "AM";
-  const horaFormato = `${d.getHours() % 12 || 12}:${d.getMinutes().toString().padStart(2, "0")} ${periodo}`;
-
-  if (vista === "Hoy") {
-    return `Hoy · ${horaFormato}`;
-  } else if (vista === "Semana") {
-    return `${dias[d.getDay()]} · ${horaFormato}`;
-  } else {
-    return `${d.getDate()} ${meses[d.getMonth()]} · ${horaFormato}`;
-  }
-}
-
-function esMismodia(fecha1, fecha2) {
-  return fecha1.toDateString() === fecha2.toDateString();
-}
-
-// La semana empieza el lunes, igual que en el Calendario y los hábitos
-function esMismaSemana(fecha) {
-  const [a, m, d] = inicioSemana().split("-").map(Number);
-  return fecha >= new Date(a, m - 1, d);
-}
-
-function esMismoMes(fecha) {
-  const hoy = new Date();
-  return (
-    fecha.getMonth() === hoy.getMonth() &&
-    fecha.getFullYear() === hoy.getFullYear()
-  );
+  const hora = d.toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit" });
+  if (vista === "Día") return hora;
+  const dia = d.toLocaleDateString("es-CO", { weekday: "short", day: "numeric" });
+  return `${dia} · ${hora}`;
 }
 
 export default function GastosScreen() {
-  const { gastos, agregar, eliminar } = useGastos();
-  const [modalVisible, setModalVisible] = useState(false);
-  const teclado = useKeyboardOverlap();
+  const { gastos, error: errorCarga, reintentar, agregar, editar, eliminar } =
+    useGastos();
+  const [vista, setVista] = useState("Día");
+  const [desplazamiento, setDesplazamiento] = useState(0);
+
+  // Hoja de nuevo/editar gasto. editando = null → gasto nuevo
+  const [hojaVisible, setHojaVisible] = useState(false);
+  const [editando, setEditando] = useState(null);
   const [descripcion, setDescripcion] = useState("");
   const [monto, setMonto] = useState("");
   const [categoria, setCategoria] = useState("Comida");
-  const [vista, setVista] = useState("Hoy");
+  const [fecha, setFecha] = useState(hoy()); // día del gasto, "YYYY-MM-DD"
+  const [verCalendario, setVerCalendario] = useState(false);
   const [error, setError] = useState("");
 
-  // Acepta "15.000", "15000" o "15000,50"
-  const montoNumero = parseFloat(monto.replace(/\./g, "").replace(",", "."));
+  const montoNumero = parseMonto(monto);
   const montoValido = Number.isFinite(montoNumero) && montoNumero > 0;
 
-  function abrirModal() {
+  function cambiarVista(v) {
+    setVista(v);
+    setDesplazamiento(0);
+  }
+
+  function abrirNuevo() {
+    setEditando(null);
     setDescripcion("");
     setMonto("");
     setCategoria("Comida");
+    // Si estás mirando un día pasado, el gasto nuevo va a ese día
+    setFecha(vista === "Día" ? periodo("Día", desplazamiento).desde : hoy());
+    setVerCalendario(false);
     setError("");
-    setModalVisible(true);
+    setHojaVisible(true);
   }
 
-  async function handleAgregar() {
-    if (!descripcion.trim()) {
-      setError("Escribe en qué gastaste");
-      return;
+  function abrirEdicion(g) {
+    setEditando(g);
+    setDescripcion(g.descripcion);
+    setMonto(montoParaEditar(g.monto));
+    setCategoria(categoriaConfig[g.categoria] ? g.categoria : "Otro");
+    setFecha(fechaLocal(new Date(g.fecha)));
+    setVerCalendario(false);
+    setError("");
+    setHojaVisible(true);
+  }
+
+  // Fecha ISO a guardar: hoy → ahora mismo; otro día → ese día a la misma
+  // hora que tenía (al editar) o al mediodía (nuevo).
+  function fechaIso() {
+    if (editando) {
+      const original = new Date(editando.fecha);
+      if (fechaLocal(original) === fecha) return editando.fecha;
+      const d = aDate(fecha);
+      d.setHours(original.getHours(), original.getMinutes());
+      return d.toISOString();
     }
-    if (!montoValido) {
-      setError("Escribe un monto mayor que 0 (ej: 15000 o 15.000)");
-      return;
-    }
+    if (fecha === hoy()) return new Date().toISOString();
+    const d = aDate(fecha);
+    d.setHours(12, 0, 0, 0);
+    return d.toISOString();
+  }
+
+  async function guardar() {
+    if (!descripcion.trim()) return setError("Escribe en qué gastaste");
+    if (!montoValido) return setError("Escribe un monto mayor que 0 (ej: 15000 o 15.000)");
+    const datos = {
+      descripcion: descripcion.trim(),
+      monto: montoNumero,
+      categoria,
+      fecha: fechaIso(),
+    };
     try {
-      await agregar({
-        descripcion: descripcion.trim(),
-        monto: montoNumero,
-        categoria,
-      });
-      setModalVisible(false);
+      if (editando) await editar(editando.id, datos);
+      else await agregar(datos);
+      setHojaVisible(false);
     } catch (e) {
       setError(e.message || "No se pudo guardar el gasto");
     }
   }
 
   // Borrar un gasto no se puede deshacer: se confirma antes
-  function handleEliminar(gasto) {
-    const monto = (Number(gasto.monto) || 0).toLocaleString("es-CO");
-    Alert.alert(
-      "Eliminar gasto",
-      `¿Borrar "${gasto.descripcion}" por $${monto}?`,
-      [
-        { text: "Cancelar", style: "cancel" },
-        {
-          text: "Eliminar",
-          style: "destructive",
-          onPress: () => eliminar(gasto.id),
+  function confirmarEliminar() {
+    const g = editando;
+    if (!g) return;
+    const valor = (Number(g.monto) || 0).toLocaleString("es-CO");
+    Alert.alert("Eliminar gasto", `¿Borrar "${g.descripcion}" por $${valor}?`, [
+      { text: "Cancelar", style: "cancel" },
+      {
+        text: "Eliminar",
+        style: "destructive",
+        onPress: async () => {
+          await eliminar(g.id);
+          setHojaVisible(false);
         },
-      ],
-    );
+      },
+    ]);
   }
 
-  const hoy = new Date();
-  const gastosFiltrados = gastos.filter((g) => {
-    const fecha = new Date(g.fecha);
-    if (vista === "Hoy") return esMismodia(fecha, hoy);
-    if (vista === "Semana") return esMismaSemana(fecha);
-    if (vista === "Mes") return esMismoMes(fecha);
-    return true;
-  });
+  const { desde, hasta, texto: textoPeriodo } = periodo(vista, desplazamiento);
+  const gastosFiltrados = gastos
+    .filter((g) => {
+      const f = fechaLocal(new Date(g.fecha));
+      return f >= desde && f < hasta;
+    })
+    .sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const total = gastosFiltrados.reduce((s, g) => s + (Number(g.monto) || 0), 0);
+  const n = gastosFiltrados.length;
 
-  const total = gastosFiltrados.reduce(
-    (sum, g) => sum + (Number(g.monto) || 0),
-    0,
-  );
-  const categorias = Object.keys(categoriaConfig);
+  if (errorCarga && gastos.length === 0) {
+    return (
+      <View style={[styles.container, styles.centrado]}>
+        <EstadoError
+          mensaje="No se pudieron cargar tus gastos. Siguen guardados en el teléfono."
+          onReintentar={reintentar}
+        />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
       {/* Selector de vista */}
       <View style={styles.vistasRow}>
-        {vistas.map((v) => (
+        {VISTAS.map((v) => (
           <TouchableOpacity
             key={v}
             style={[styles.vistaBtn, vista === v && styles.vistaBtnActive]}
-            onPress={() => setVista(v)}
+            onPress={() => cambiarVista(v)}
             accessibilityRole="tab"
             accessibilityState={{ selected: vista === v }}
           >
-            <Text
-              style={[
-                styles.vistaBtnText,
-                vista === v && styles.vistaBtnTextActive,
-              ]}
-            >
+            <Text style={[styles.vistaBtnText, vista === v && styles.vistaBtnTextActive]}>
               {v}
             </Text>
           </TouchableOpacity>
         ))}
       </View>
 
+      {/* Periodo: anterior / siguiente */}
+      <View style={styles.periodoRow}>
+        <TouchableOpacity
+          onPress={() => setDesplazamiento((d) => d - 1)}
+          style={styles.flecha}
+          accessibilityRole="button"
+          accessibilityLabel="Periodo anterior"
+        >
+          <Ionicons name="chevron-back" size={20} color={colors.text} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => setDesplazamiento(0)}
+          disabled={desplazamiento === 0}
+          accessibilityRole="button"
+          accessibilityHint={desplazamiento === 0 ? undefined : "Volver al periodo actual"}
+        >
+          <Text style={styles.periodoTexto}>{textoPeriodo}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => setDesplazamiento((d) => Math.min(0, d + 1))}
+          disabled={desplazamiento === 0}
+          style={[styles.flecha, desplazamiento === 0 && { opacity: 0.3 }]}
+          accessibilityRole="button"
+          accessibilityLabel="Periodo siguiente"
+        >
+          <Ionicons name="chevron-forward" size={20} color={colors.text} />
+        </TouchableOpacity>
+      </View>
+
       {/* Lista (el total y el gráfico van en el header para que hagan scroll) */}
       <FlatList
-        data={[...gastosFiltrados].reverse()}
+        data={gastosFiltrados}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.lista}
         ListHeaderComponent={
           <>
             <View style={styles.totalCard}>
-              <Text style={styles.totalLabel}>Total {vista.toLowerCase()}</Text>
-              <Text style={styles.totalMonto}>
-                ${total.toLocaleString("es-CO")}
-              </Text>
+              <Text style={styles.totalLabel}>Total</Text>
+              <Text style={styles.totalMonto}>${total.toLocaleString("es-CO")}</Text>
               <Text style={styles.totalSub}>
-                {gastosFiltrados.length} gastos registrados
+                {n} {n === 1 ? "gasto registrado" : "gastos registrados"}
               </Text>
             </View>
-            <GastosPorCategoria
-              gastos={gastosFiltrados}
-              config={categoriaConfig}
-            />
+            <GastosPorCategoria gastos={gastosFiltrados} config={categoriaConfig} />
           </>
         }
         ListEmptyComponent={
           <View style={styles.emptyBox}>
-            <Ionicons
-              name="wallet-outline"
-              size={52}
-              color={colors.textMuted}
-            />
+            <Ionicons name="wallet-outline" size={52} color={colors.textMuted} />
             <Text style={styles.emptyTitulo}>Sin gastos</Text>
             <Text style={styles.emptySubtitulo}>
-              Registra tu primer gasto del {vista.toLowerCase()}
+              {desplazamiento === 0
+                ? "Toca “Nuevo gasto” para registrar el primero"
+                : "No registraste gastos en este periodo"}
             </Text>
           </View>
         }
         renderItem={({ item }) => {
           const cfg = categoriaConfig[item.categoria] || categoriaConfig.Otro;
           return (
-            <View style={styles.card}>
-              <View
-                style={[styles.iconBox, { backgroundColor: cfg.color + "22" }]}
-              >
+            <TouchableOpacity
+              style={styles.card}
+              onPress={() => abrirEdicion(item)}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.descripcion}, $${(Number(item.monto) || 0).toLocaleString("es-CO")}. Editar`}
+            >
+              <View style={[styles.iconBox, { backgroundColor: cfg.color + "22" }]}>
                 <Ionicons name={cfg.icon} size={22} color={cfg.color} />
               </View>
               <View style={styles.cardInfo}>
@@ -234,181 +307,205 @@ export default function GastosScreen() {
               <Text style={styles.cardMonto}>
                 ${(Number(item.monto) || 0).toLocaleString("es-CO")}
               </Text>
-              <TouchableOpacity
-                onPress={() => handleEliminar(item)}
-                style={styles.deleteBtn}
-                hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
-                accessibilityRole="button"
-                accessibilityLabel={`Eliminar gasto ${item.descripcion}`}
-              >
-                <Ionicons
-                  name="trash-outline"
-                  size={17}
-                  color={colors.textMuted}
-                />
-              </TouchableOpacity>
-            </View>
+            </TouchableOpacity>
           );
         }}
       />
 
-      <TouchableOpacity
-        style={styles.fab}
-        onPress={abrirModal}
-        accessibilityRole="button"
-      >
+      <TouchableOpacity style={styles.fab} onPress={abrirNuevo} accessibilityRole="button">
         <Ionicons name="add" size={22} color={colors.background} />
         <Text style={styles.fabText}>Nuevo gasto</Text>
       </TouchableOpacity>
 
-      <Modal
-        visible={modalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setModalVisible(false)}
+      <BottomSheet
+        visible={hojaVisible}
+        onClose={() => setHojaVisible(false)}
+        titulo={editando ? "Editar gasto" : "Nuevo gasto"}
+        style={styles.hojaAlta}
       >
-        <View
-          style={[styles.modalOverlay, { paddingBottom: teclado.overlap }]}
-          onLayout={teclado.onLayout}
-        >
-          <View style={styles.modal}>
-            <ScrollView keyboardShouldPersistTaps="handled">
-              <Text style={styles.modalTitulo}>Nuevo Gasto</Text>
+        <ScrollView keyboardShouldPersistTaps="handled">
+          <Campo
+            placeholder="¿En qué gastaste?"
+            accessibilityLabel="Descripción del gasto"
+            value={descripcion}
+            onChangeText={(t) => {
+              setDescripcion(t);
+              if (error) setError("");
+            }}
+          />
+          <Campo
+            placeholder="Monto ($)"
+            accessibilityLabel="Monto en pesos"
+            value={monto}
+            onChangeText={(t) => {
+              setMonto(t);
+              if (error) setError("");
+            }}
+            keyboardType="decimal-pad"
+            error={error}
+          />
 
-              <TextInput
-                style={styles.input}
-                placeholder="¿En qué gastaste?"
-                placeholderTextColor={colors.textMuted}
-                accessibilityLabel="Descripción del gasto"
-                value={descripcion}
-                onChangeText={(t) => {
-                  setDescripcion(t);
-                  if (error) setError("");
-                }}
-              />
-
-              <TextInput
-                style={styles.input}
-                placeholder="Monto ($)"
-                placeholderTextColor={colors.textMuted}
-                accessibilityLabel="Monto en pesos"
-                value={monto}
-                onChangeText={(t) => {
-                  setMonto(t);
-                  if (error) setError("");
-                }}
-                keyboardType="numeric"
-              />
-              {error ? <Text style={styles.error}>{error}</Text> : null}
-
-              <Text style={styles.label}>Categoría</Text>
-              <View style={styles.categoriasGrid}>
-                {categorias.map((c) => {
-                  const cfg = categoriaConfig[c];
-                  const activa = categoria === c;
-                  return (
-                    <TouchableOpacity
-                      key={c}
-                      style={[
-                        styles.categoriaBtn,
-                        activa && {
-                          backgroundColor: cfg.color + "33",
-                          borderColor: cfg.color,
-                        },
-                      ]}
-                      onPress={() => setCategoria(c)}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected: activa }}
-                    >
-                      <Ionicons
-                        name={cfg.icon}
-                        size={16}
-                        color={activa ? cfg.color : colors.textMuted}
-                      />
-                      <Text
-                        style={[
-                          styles.categoriaBtnText,
-                          activa && { color: cfg.color },
-                        ]}
-                      >
-                        {c}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
+          <Text style={styles.label}>Día</Text>
+          <View style={styles.chipsRow}>
+            {[
+              { valor: hoy(), texto: "Hoy" },
+              { valor: sumarDias(hoy(), -1), texto: "Ayer" },
+            ].map((o) => (
               <TouchableOpacity
-                style={styles.boton}
-                onPress={handleAgregar}
-                accessibilityRole="button"
+                key={o.texto}
+                style={[styles.chip, fecha === o.valor && styles.chipActivo]}
+                onPress={() => setFecha(o.valor)}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: fecha === o.valor }}
               >
-                <Text style={styles.botonText}>Guardar gasto</Text>
+                <Text style={[styles.chipTexto, fecha === o.valor && styles.chipTextoActivo]}>
+                  {o.texto}
+                </Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => setModalVisible(false)}>
-                <Text style={styles.cancelar}>Cancelar</Text>
-              </TouchableOpacity>
-            </ScrollView>
+            ))}
+            {(() => {
+              const otro = fecha !== hoy() && fecha !== sumarDias(hoy(), -1);
+              return (
+                <TouchableOpacity
+                  style={[styles.chip, otro && styles.chipActivo]}
+                  onPress={() => setVerCalendario(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Elegir otro día"
+                >
+                  <Ionicons
+                    name="calendar-outline"
+                    size={14}
+                    color={otro ? colors.onPrimary : colors.textSecondary}
+                  />
+                  <Text style={[styles.chipTexto, otro && styles.chipTextoActivo]}>
+                    {otro
+                      ? aDate(fecha).toLocaleDateString("es-CO", {
+                          day: "numeric",
+                          month: "short",
+                        })
+                      : "Otro día"}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })()}
           </View>
-        </View>
-      </Modal>
+          {verCalendario && (
+            <DateTimePicker
+              value={aDate(fecha)}
+              mode="date"
+              maximumDate={new Date()}
+              display={Platform.OS === "ios" ? "inline" : "default"}
+              themeVariant="dark"
+              onChange={(event, elegida) => {
+                // Android: diálogo que se cierra solo. iOS: calendario en
+                // línea que se esconde al elegir un día.
+                setVerCalendario(false);
+                if (event.type === "set" && elegida) setFecha(fechaLocal(elegida));
+              }}
+            />
+          )}
+
+          <Text style={styles.label}>Categoría</Text>
+          <View style={styles.categoriasGrid}>
+            {categorias.map((c) => {
+              const cfg = categoriaConfig[c];
+              const activa = categoria === c;
+              return (
+                <TouchableOpacity
+                  key={c}
+                  style={[
+                    styles.categoriaBtn,
+                    activa && { backgroundColor: cfg.color + "33", borderColor: cfg.color },
+                  ]}
+                  onPress={() => setCategoria(c)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: activa }}
+                >
+                  <Ionicons name={cfg.icon} size={16} color={activa ? cfg.color : colors.textMuted} />
+                  <Text style={[styles.categoriaBtnText, activa && { color: cfg.color }]}>
+                    {c}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <Boton titulo={editando ? "Guardar cambios" : "Guardar gasto"} onPress={guardar} />
+          {editando ? (
+            <TouchableOpacity
+              style={styles.eliminarBtn}
+              onPress={confirmarEliminar}
+              accessibilityRole="button"
+            >
+              <Ionicons name="trash-outline" size={18} color={colors.danger} />
+              <Text style={styles.eliminarTexto}>Eliminar gasto</Text>
+            </TouchableOpacity>
+          ) : null}
+          <Boton titulo="Cancelar" variante="texto" onPress={() => setHojaVisible(false)} />
+        </ScrollView>
+      </BottomSheet>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  lista: { padding: 16, paddingTop: 0, paddingBottom: 100 },
+  centrado: { justifyContent: "center" },
 
   vistasRow: {
     flexDirection: "row",
-    margin: 16,
-    marginBottom: 12,
+    margin: espacio.lg,
+    marginBottom: espacio.sm,
     backgroundColor: colors.card,
     borderRadius: 12,
-    padding: 4,
+    padding: espacio.xs,
   },
   vistaBtn: {
     flex: 1,
-    paddingVertical: 8,
-    borderRadius: 10,
+    minHeight: 40,
     alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 9,
   },
   vistaBtnActive: { backgroundColor: colors.primary },
-  vistaBtnText: {
-    fontSize: 14,
-    color: colors.textSecondary,
-    fontWeight: "500",
-  },
-  vistaBtnTextActive: { color: colors.background, fontWeight: "600" },
+  vistaBtnText: { color: colors.textSecondary, fontWeight: "600", fontSize: 14 },
+  vistaBtnTextActive: { color: colors.onPrimary },
 
-  totalCard: {
-    marginBottom: 12,
-    backgroundColor: colors.card,
-    borderRadius: 14,
-    padding: 18,
+  periodoRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginHorizontal: espacio.sm,
   },
-  totalLabel: { fontSize: 13, color: colors.textSecondary, marginBottom: 4 },
-  totalMonto: {
-    fontSize: 32,
-    fontWeight: "700",
+  flecha: { padding: espacio.md },
+  periodoTexto: {
     color: colors.text,
-    marginBottom: 4,
+    fontSize: 15,
+    fontWeight: "600",
+    textTransform: "capitalize",
   },
-  totalSub: { fontSize: 12, color: colors.textMuted },
 
-  emptyBox: { alignItems: "center", marginTop: 60, gap: 10 },
-  emptyTitulo: { fontSize: 18, fontWeight: "600", color: colors.textSecondary },
-  emptySubtitulo: { fontSize: 14, color: colors.textMuted },
+  lista: { padding: espacio.lg, paddingTop: espacio.sm, paddingBottom: 100 },
+  totalCard: {
+    backgroundColor: colors.card,
+    borderRadius: radio.tarjeta + 2,
+    padding: 20,
+    alignItems: "center",
+    marginBottom: espacio.lg,
+  },
+  totalLabel: { color: colors.textSecondary, fontSize: 13, marginBottom: 6 },
+  totalMonto: { color: colors.text, fontSize: 34, fontWeight: "700" },
+  totalSub: { color: colors.textSecondary, fontSize: 12, marginTop: 4 },
 
   card: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
     backgroundColor: colors.card,
-    borderRadius: 14,
+    borderRadius: radio.tarjeta,
     padding: 14,
     marginBottom: 10,
+    gap: espacio.md,
+    minHeight: 64,
   },
   iconBox: {
     width: 44,
@@ -418,95 +515,68 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   cardInfo: { flex: 1 },
-  cardDesc: {
-    fontSize: 15,
-    fontWeight: "500",
-    color: colors.text,
-    marginBottom: 3,
+  cardDesc: { color: colors.text, fontSize: 15, fontWeight: "500" },
+  cardMeta: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    marginTop: 3,
+    textTransform: "capitalize",
   },
-  cardMeta: { fontSize: 12, color: colors.textSecondary },
-  cardMonto: { fontSize: 16, fontWeight: "700", color: colors.text },
-  deleteBtn: { padding: 10 },
-  error: {
-    color: colors.danger,
-    fontSize: 13,
-    marginTop: -6,
-    marginBottom: 10,
-  },
+  cardMonto: { color: colors.text, fontSize: 15, fontWeight: "700" },
+
+  emptyBox: { alignItems: "center", paddingVertical: 40, gap: espacio.sm },
+  emptyTitulo: { color: colors.text, fontSize: 17, fontWeight: "600" },
+  emptySubtitulo: { color: colors.textSecondary, fontSize: 14, textAlign: "center" },
 
   fab: {
     position: "absolute",
     bottom: 20,
-    left: 16,
-    right: 16,
+    left: espacio.lg,
+    right: espacio.lg,
     backgroundColor: colors.primary,
-    borderRadius: 14,
+    borderRadius: radio.tarjeta,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    padding: 16,
-    gap: 8,
+    padding: espacio.lg,
+    gap: espacio.sm,
   },
   fabText: { color: colors.background, fontWeight: "600", fontSize: 15 },
 
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.7)",
-    justifyContent: "flex-end",
-  },
-  modal: {
-    backgroundColor: colors.card,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 24,
-    maxHeight: "92%",
-    flexShrink: 1,
-  },
-  modalTitulo: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: colors.text,
-    marginBottom: 16,
-  },
-  input: {
-    backgroundColor: colors.input,
-    color: colors.text,
-    borderRadius: 10,
-    padding: 14,
-    marginBottom: 12,
-    fontSize: 15,
-  },
-  label: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    marginBottom: 8,
-    marginTop: 4,
-  },
-  categoriasGrid: {
+  hojaAlta: { maxHeight: "92%" },
+  label: { color: colors.textSecondary, fontSize: 13, marginBottom: espacio.sm, marginTop: espacio.xs },
+  chipsRow: { flexDirection: "row", flexWrap: "wrap", gap: espacio.sm, marginBottom: espacio.md },
+  chip: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 16,
+    alignItems: "center",
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: radio.pastilla,
+    backgroundColor: colors.input,
   },
+  chipActivo: { backgroundColor: colors.primary },
+  chipTexto: { color: colors.textSecondary, fontSize: 13, fontWeight: "600" },
+  chipTextoActivo: { color: colors.onPrimary },
+  categoriasGrid: { flexDirection: "row", flexWrap: "wrap", gap: espacio.sm, marginBottom: espacio.lg },
   categoriaBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 20,
+    minHeight: 40,
+    paddingHorizontal: espacio.md,
+    borderRadius: radio.control,
     backgroundColor: colors.input,
     borderWidth: 1,
     borderColor: "transparent",
   },
-  categoriaBtnText: { color: colors.textMuted, fontSize: 12 },
-  boton: {
-    backgroundColor: colors.primary,
-    padding: 16,
-    borderRadius: 12,
+  categoriaBtnText: { color: colors.textMuted, fontSize: 13, fontWeight: "500" },
+  eliminarBtn: {
+    flexDirection: "row",
     alignItems: "center",
-    marginBottom: 10,
+    justifyContent: "center",
+    gap: espacio.sm,
+    minHeight: 48,
   },
-  botonText: { color: colors.background, fontWeight: "600", fontSize: 15 },
-  cancelar: { color: colors.textSecondary, textAlign: "center", fontSize: 14 },
+  eliminarTexto: { color: colors.danger, fontSize: 15, fontWeight: "600" },
 });

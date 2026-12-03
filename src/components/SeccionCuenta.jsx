@@ -2,13 +2,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { colors } from "../constants/colors";
+import { exportarDatos } from "../sync/exportar";
 import { useSesion } from "../sync/sesion";
 import { Boton } from "./Boton";
 import { BottomSheet } from "./BottomSheet";
 import { Campo } from "./Campo";
 
 // Bloque "Cuenta" del perfil: con qué cuenta estás, sincronizar, cambiar la
-// contraseña, salir y borrar la cuenta.
+// contraseña, exportar tus datos, salir y borrar la cuenta.
 export function SeccionCuenta() {
   const {
     usuario,
@@ -22,6 +23,18 @@ export function SeccionCuenta() {
   const [aviso, setAviso] = useState(null);
   // null | "password" | "borrar"
   const [hoja, setHoja] = useState(null);
+  const [exportando, setExportando] = useState(false);
+
+  async function exportar() {
+    setExportando(true);
+    try {
+      await exportarDatos();
+    } catch (e) {
+      Alert.alert("No se pudo exportar", e.message);
+    } finally {
+      setExportando(false);
+    }
+  }
 
   async function sincronizar() {
     setAviso(null);
@@ -99,6 +112,20 @@ export function SeccionCuenta() {
       >
         <Ionicons name="key-outline" size={18} color={colors.text} />
         <Text style={styles.botonTexto}>Cambiar contraseña</Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.boton}
+        onPress={exportar}
+        disabled={exportando}
+        accessibilityRole="button"
+        accessibilityHint="Guarda un archivo con todos tus datos"
+      >
+        {exportando ? (
+          <ActivityIndicator size="small" color={colors.text} />
+        ) : (
+          <Ionicons name="download-outline" size={18} color={colors.text} />
+        )}
+        <Text style={styles.botonTexto}>Exportar mis datos</Text>
       </TouchableOpacity>
       <TouchableOpacity style={styles.boton} onPress={confirmarSalir} accessibilityRole="button">
         <Ionicons name="log-out-outline" size={18} color={colors.danger} />

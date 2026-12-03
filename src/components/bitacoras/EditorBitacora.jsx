@@ -256,7 +256,7 @@ export function EditorBitacora({
 
           {/* Pregunta guía */}
           <View style={styles.pregunta}>
-            <Ionicons name="sparkles-outline" size={16} color="#C6A8FF" />
+            <Ionicons name="sparkles-outline" size={16} color={colors.accent} />
             <TouchableOpacity
               style={styles.preguntaTextoBox}
               onPress={usarPregunta}
@@ -394,8 +394,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "#C6A8FF14",
-    borderColor: "#C6A8FF40",
+    backgroundColor: colors.accent + "14",
+    borderColor: colors.accent + "40",
     borderWidth: 1,
     borderRadius: 12,
     paddingLeft: 12,

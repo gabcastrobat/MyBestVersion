@@ -16,8 +16,9 @@ import { SesionProvider, useSesion, useVersionDatos } from "../src/sync/sesion";
 // Las 5 pestañas visibles, en el orden en que aparecen en la barra.
 // Lo demás (Bitácoras, Comida, Personaje, Plan, Gym, Alarmas, Gastos, Armario,
 // Perfil) se llega desde "Más" (Personaje también desde la tarjeta de Hoy).
+// `sinBarra`: la pantalla dibuja su propio encabezado (Hoy tiene el saludo).
 const PESTANAS = [
-  { name: "index", title: "Hoy", icon: "today-outline" },
+  { name: "index", title: "Hoy", icon: "today-outline", sinBarra: true },
   // La ruta se sigue llamando "rutinas" (las notificaciones guardadas apuntan ahí)
   { name: "rutinas", title: "Hábitos", icon: "repeat-outline" },
   { name: "tareas", title: "Tareas", icon: "checkmark-circle-outline" },
@@ -132,6 +133,7 @@ function AppPrincipal() {
             name={p.name}
             options={{
               title: p.title,
+              headerShown: !("sinBarra" in p && p.sinBarra),
               tabBarIcon: ({ color, size }) => (
                 <Ionicons name={p.icon} size={size} color={color} />
               ),
