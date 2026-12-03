@@ -95,9 +95,10 @@ Van aparte de Tareas y Hábitos: no dan XP ni llevan racha.
   `hora` ubica el ítem en el día; `avisar` además manda notificación.
 - **Listas** (`listas`, `src/storage/listas.js`): `tipo` compras o llevar, ítems
   marcables y `recordatorio` (ISO) para un aviso único.
-- **Avisos** (`src/storage/recordatoriosOrganizar.js`): ids `midia:<id>` (DAILY
-  para la rutina, DATE para lo de un día) y `lista:<id>` (DATE, el texto dice lo
-  que falta). Se rehacen al cambiar algo, al abrir la app y al llegar datos de
+- **Avisos** (`src/storage/recordatoriosOrganizar.js`): Mi día programa un aviso
+  DATE por ítem y por día para los próximos 7 días (`midia:<id>:<fecha>`) y se
+  salta los días en que ya está marcado, así no suena lo que ya hiciste. Las
+  listas usan `lista:<id>` (DATE, el texto dice lo que falta). Se rehacen al cambiar algo, al abrir la app y al llegar datos de
   otro dispositivo; se borran al cerrar sesión.
 
 ### Gamificación (estilo Habitica)
