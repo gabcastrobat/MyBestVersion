@@ -11,6 +11,7 @@ import {
   sumarItems,
 } from "../src/comida/calculos.js";
 import { consejoDelDia, mensajeCuyComida } from "../src/comida/cuy.js";
+import { armarDatosSemana } from "../src/resumen/semana.js";
 import { jefeActual, jefeAnterior, PREMIO_JEFE, vidaJefe } from "../src/juego/jefe.js";
 import {
   bonoRacha,
@@ -291,6 +292,44 @@ prueba("Enfoque: da XP hasta 6 bloques al día", () => {
   assert.equal(p.contadores.enfoques, 6);
   const septimo = otorgar(p, "enfoque:e6:2026-11-30", { tipo: "enfoque", texto: "x" }, AHORA);
   assert.match(septimo.efecto.tope, /6 sesiones de enfoque/);
+});
+
+prueba("Resumen semanal: números de 7 días, sin texto de bitácoras", () => {
+  const habito = {
+    id: idCreado("2026-11-01"),
+    nombre: "Leer",
+    estado: "activo",
+    metaSemanal: 7,
+    dias: { "2026-11-30": "completo", "2026-11-28": "completo", "2026-11-20": "completo" },
+  };
+  const datos = armarDatosSemana(
+    {
+      habitos: [habito],
+      actividades: [
+        { tipo: "tarea", nombre: "Pagar arriendo", fecha: "2026-11-29" },
+        { tipo: "tarea", nombre: "Vieja", fecha: "2026-11-10" },
+      ],
+      comida: { metas: { calorias: 2000, aguaMl: 2000 }, dias: { "2026-11-30": { comidas: [{ items: [{ calorias: 500 }] }], aguaMl: 2000 } } },
+      gastos: [
+        { monto: 10000, categoria: "Comida", fecha: new Date(2026, 10, 30, 10).toISOString() },
+        { monto: 5000, categoria: "Ocio", fecha: new Date(2026, 10, 20, 10).toISOString() },
+      ],
+      bitacoras: [{ fecha: "2026-11-29", animo: "bien", texto: "SECRETO" }],
+      enfoques: [{ fecha: "2026-11-30", minutos: 25 }],
+      personaje: personajeInicial(AHORA),
+    },
+    "2026-11-30",
+  );
+  assert.equal(datos.desde, "2026-11-24");
+  assert.deepEqual(datos.habitos[0], { nombre: "Leer", hechos: 2, meta: 7, ancla: false });
+  assert.equal(datos.tareas.completadas, 1);
+  assert.equal(datos.gastos.total, 10000);
+  assert.equal(datos.gastos.semanaAnterior, 5000);
+  assert.equal(datos.comida.diasMetaAgua, 1);
+  assert.equal(datos.comida.promedioKcal, 500);
+  assert.equal(datos.enfoque.minutos, 25);
+  assert.deepEqual(datos.bitacoras, { escritas: 1, animos: { bien: 1 } });
+  assert.ok(!JSON.stringify(datos).includes("SECRETO"));
 });
 
 // ─── Jefe semanal ────────────────────────────────────────────────────────────

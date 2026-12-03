@@ -13,6 +13,7 @@ export const CLAVES_SINCRONIZADAS = new Set([
   "gastos",
   "gastos_presupuesto",
   "enfoque_sesiones",
+  "resumenes_semana",
   "alarmas",
   "actividades",
   "tareas",

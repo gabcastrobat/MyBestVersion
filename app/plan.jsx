@@ -14,6 +14,7 @@ import { BottomSheet } from "../src/components/BottomSheet";
 import { Boton } from "../src/components/Boton";
 import { Campo } from "../src/components/Campo";
 import { EstadoError } from "../src/components/EstadoError";
+import { TarjetaResumenIA } from "../src/components/TarjetaResumenIA";
 import { colors } from "../src/constants/colors";
 import { MAX_ANCLAS } from "../src/constants/planMejora";
 import { usePlan } from "../src/hooks/usePlan";
@@ -167,6 +168,9 @@ export default function PlanScreen() {
         >
           <Text style={styles.agregarText}>+ Victoria rápida</Text>
         </TouchableOpacity>
+
+        {/* ── Resumen de la semana con IA ── */}
+        <TarjetaResumenIA />
 
         {/* ── Revisión del domingo ── */}
         <View style={styles.seccionHeader}>

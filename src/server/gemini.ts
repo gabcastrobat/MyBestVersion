@@ -1,4 +1,4 @@
-// Análisis de comida con Gemini. SOLO servidor: la API key nunca llega a la app.
+// Llamadas a Gemini (comida y resumen semanal). SOLO servidor: la API key nunca llega a la app.
 //
 // Variables de entorno (en .env.local y en EAS → production):
 //   GEMINI_API_KEY  → https://aistudio.google.com/apikey
@@ -105,31 +105,29 @@ function limpiar(crudo: any): Analisis {
 }
 
 /**
- * Analiza una foto (JPEG en base64, sin el prefijo data:) y/o una descripción.
+ * Llama a Gemini pidiendo una respuesta JSON con `esquema` y devuelve el
+ * objeto ya parseado (sin limpiar: eso le toca a quien llama).
  */
-export async function analizarComida({
-  imagen,
-  texto,
+export async function pedirJson({
+  instrucciones,
+  parts,
+  esquema,
+  temperatura = 0.2,
+  queHacia = "analizar",
 }: {
-  imagen?: string;
-  texto?: string;
-}): Promise<Analisis> {
+  instrucciones: string;
+  parts: object[];
+  esquema: object;
+  temperatura?: number;
+  queHacia?: string;
+}): Promise<any> {
   const clave = process.env.GEMINI_API_KEY;
   if (!clave)
     throw new ErrorIA(
-      "El análisis con IA no está configurado en el servidor.",
+      "La IA no está configurada en el servidor.",
       503,
     );
   const modelo = process.env.GEMINI_MODEL || MODELO_POR_DEFECTO;
-
-  const parts: object[] = [];
-  if (imagen)
-    parts.push({ inline_data: { mime_type: "image/jpeg", data: imagen } });
-  parts.push({
-    text: texto
-      ? `Comida descrita por el usuario: "${texto}". ${imagen ? "Usa también la foto." : ""}`
-      : "Analiza la comida de la foto.",
-  });
 
   let res: Response;
   try {
@@ -142,12 +140,12 @@ export async function analizarComida({
           "x-goog-api-key": clave,
         },
         body: JSON.stringify({
-          system_instruction: { parts: [{ text: INSTRUCCIONES }] },
+          system_instruction: { parts: [{ text: instrucciones }] },
           contents: [{ role: "user", parts }],
           generationConfig: {
             responseMimeType: "application/json",
-            responseSchema: ESQUEMA,
-            temperature: 0.2,
+            responseSchema: esquema,
+            temperature: temperatura,
           },
         }),
       },
@@ -164,10 +162,7 @@ export async function analizarComida({
   if (!res.ok) {
     const detalle = await res.text().catch(() => "");
     console.log("Gemini respondió", res.status, detalle.slice(0, 500));
-    throw new ErrorIA(
-      "La IA no pudo analizar la comida. Intenta otra vez.",
-      502,
-    );
+    throw new ErrorIA(`La IA no pudo ${queHacia}. Intenta otra vez.`, 502);
   }
 
   const datos: any = await res.json();
@@ -176,11 +171,38 @@ export async function analizarComida({
       ?.map((p: any) => p?.text ?? "")
       .join("") ?? "";
   try {
-    return limpiar(JSON.parse(textoRespuesta));
+    return JSON.parse(textoRespuesta);
   } catch {
     throw new ErrorIA(
       "La IA respondió algo que no se pudo leer. Intenta otra vez.",
       502,
     );
   }
+}
+
+/**
+ * Analiza una foto (JPEG en base64, sin el prefijo data:) y/o una descripción.
+ */
+export async function analizarComida({
+  imagen,
+  texto,
+}: {
+  imagen?: string;
+  texto?: string;
+}): Promise<Analisis> {
+  const parts: object[] = [];
+  if (imagen)
+    parts.push({ inline_data: { mime_type: "image/jpeg", data: imagen } });
+  parts.push({
+    text: texto
+      ? `Comida descrita por el usuario: "${texto}". ${imagen ? "Usa también la foto." : ""}`
+      : "Analiza la comida de la foto.",
+  });
+  const crudo = await pedirJson({
+    instrucciones: INSTRUCCIONES,
+    parts,
+    esquema: ESQUEMA,
+    queHacia: "analizar la comida",
+  });
+  return limpiar(crudo);
 }
