@@ -167,6 +167,14 @@ export const LOGROS = [
     oro: 30,
     cumple: (p) => (p.contadores.jefes ?? 0) >= 4,
   },
+  {
+    id: "enfoques_10",
+    nombre: "Modo monje",
+    desc: "Completa 10 sesiones de enfoque",
+    icono: "flame-outline",
+    oro: 15,
+    cumple: (p) => (p.contadores.enfoques ?? 0) >= 10,
+  },
   // Tienda y vida
   {
     id: "primer_canje",

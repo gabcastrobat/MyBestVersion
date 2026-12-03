@@ -12,6 +12,7 @@ export const CLAVES_SINCRONIZADAS = new Set([
   "perfil",
   "gastos",
   "gastos_presupuesto",
+  "enfoque_sesiones",
   "alarmas",
   "actividades",
   "tareas",
@@ -45,7 +46,7 @@ export async function clavesSincronizadasLocales() {
 
 // Claves de la cuenta que NO viajan a la nube pero que tampoco deben quedar
 // en el teléfono al cerrar sesión (si no, la siguiente cuenta las vería).
-export const CLAVES_LOCALES_DE_CUENTA = ["perfil_foto"];
+export const CLAVES_LOCALES_DE_CUENTA = ["perfil_foto", "enfoque_en_curso"];
 
 const K_PENDIENTES = "__sync_pendientes";
 

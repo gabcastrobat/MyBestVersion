@@ -345,7 +345,7 @@ export default function PersonajeScreen() {
             <Regla
               icono="book"
               color={COLORES_JUEGO.xp}
-              texto={`Escribir en tu bitácora +${RECOMPENSAS.bitacora.xp} XP (una vez al día). Tachar una victoria rápida +${RECOMPENSAS.victoria.xp} XP (hasta ${TOPE_DIARIO.victoria} al día).`}
+              texto={`Escribir en tu bitácora +${RECOMPENSAS.bitacora.xp} XP (una vez al día). Tachar una victoria rápida +${RECOMPENSAS.victoria.xp} XP (hasta ${TOPE_DIARIO.victoria} al día). Bloque de enfoque terminado +${RECOMPENSAS.enfoque.xp} XP (hasta ${TOPE_DIARIO.enfoque} al día).`}
             />
             <Regla
               icono="restaurant"

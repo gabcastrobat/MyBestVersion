@@ -41,6 +41,7 @@ const TIPOS = {
   entreno: { color: colors.warning, icono: "🏋️", label: "Entreno" },
   bitacora: { color: "#FF9E7A", icono: "📖", label: "Bitácora" },
   comida: { color: colors.info, icono: "🍽️", label: "Comida" },
+  enfoque: { color: "#7AD7F0", icono: "⏱️", label: "Enfoque" },
 };
 // Las rutinas de antes son hábitos: se muestran igual
 const TIPO_DE = (tipo) => (tipo === "rutina" ? "habito" : tipo);
@@ -114,6 +115,7 @@ export default function CalendarioScreen() {
     contar("habito") && plural(contar("habito"), "hábito", "hábitos"),
     contar("tarea") && plural(contar("tarea"), "tarea", "tareas"),
     contar("entreno") && plural(contar("entreno"), "entreno", "entrenos"),
+    contar("enfoque") && plural(contar("enfoque"), "bloque de enfoque", "bloques de enfoque"),
     extra.bitacoras.length &&
       plural(extra.bitacoras.length, "bitácora", "bitácoras"),
   ].filter(Boolean);

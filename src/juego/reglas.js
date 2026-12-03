@@ -33,17 +33,19 @@ export const RECOMPENSAS = {
   metas_comida: { xp: 5, oro: 0 },
   victoria: { xp: 8, oro: 4 },
   bitacora: { xp: 8, oro: 4 },
+  enfoque: { xp: 8, oro: 4 },
 };
 
 // Topes diarios por familia de premio (el prefijo de la clave, "tarea:...").
 // Sin tope se podía crear, completar y borrar tareas sin fin para subir de
 // nivel. Pasado el tope la acción sigue contando para ti, pero sin XP ni oro.
-export const TOPE_DIARIO = { tarea: 10, victoria: 5, bitacora: 1 };
+export const TOPE_DIARIO = { tarea: 10, victoria: 5, bitacora: 1, enfoque: 6 };
 
 const NOMBRE_TOPE = {
   tarea: "tareas",
   victoria: "victorias rápidas",
   bitacora: "bitácoras",
+  enfoque: "sesiones de enfoque",
 };
 
 /** Premios de esta familia ya dados el día `fecha` (claves "familia:id:fecha"). */
@@ -90,6 +92,7 @@ export const CONTADORES_INICIALES = {
   victorias: 0,
   bitacoras: 0,
   jefes: 0,
+  enfoques: 0,
 };
 
 // Recompensas que trae la tienda desde el inicio. El usuario agrega las suyas

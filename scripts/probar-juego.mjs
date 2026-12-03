@@ -281,6 +281,18 @@ prueba("El cuy nunca regaña y el consejo cambia por día", () => {
   assert.notEqual(consejoDelDia("2026-11-30"), consejoDelDia("2026-12-01"));
 });
 
+prueba("Enfoque: da XP hasta 6 bloques al día", () => {
+  let p = personajeInicial(AHORA);
+  for (let i = 0; i < 6; i++) {
+    const r = otorgar(p, `enfoque:e${i}:2026-11-30`, { tipo: "enfoque", texto: "x", contador: "enfoques" }, AHORA);
+    assert.equal(r.personaje.otorgados[`enfoque:e${i}:2026-11-30`].xp, 8);
+    p = r.personaje;
+  }
+  assert.equal(p.contadores.enfoques, 6);
+  const septimo = otorgar(p, "enfoque:e6:2026-11-30", { tipo: "enfoque", texto: "x" }, AHORA);
+  assert.match(septimo.efecto.tope, /6 sesiones de enfoque/);
+});
+
 // ─── Jefe semanal ────────────────────────────────────────────────────────────
 
 prueba("Jefe: la XP le pega y desmarcar le devuelve la vida", () => {

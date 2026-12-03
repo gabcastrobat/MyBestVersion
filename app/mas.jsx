@@ -56,6 +56,13 @@ const GRUPOS = [
     titulo: "Herramientas",
     destinos: [
       {
+        ruta: "/enfoque",
+        icono: "timer-outline",
+        titulo: "Enfoque",
+        sub: "Bloques de concentración con descansos (Pomodoro)",
+        nuevo: true,
+      },
+      {
         ruta: "/alarmas",
         icono: "alarm-outline",
         titulo: "Alarmas",

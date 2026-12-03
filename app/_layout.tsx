@@ -37,6 +37,7 @@ const OCULTAS = [
   { name: "gimnasio", title: "Gym", atras: true },
   { name: "alarmas", title: "Alarmas", atras: true },
   { name: "gastos", title: "Gastos", atras: true },
+  { name: "enfoque", title: "Enfoque", atras: true },
   { name: "armario", title: "Armario", atras: true },
   { name: "perfil", title: "Perfil", atras: true },
   { name: "entreno", title: "Entreno en curso", atras: false },
