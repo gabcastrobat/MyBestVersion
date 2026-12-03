@@ -21,10 +21,13 @@ import { colors } from "../src/constants/colors.js";
 import { espacio, radio, tipo } from "../src/constants/tema";
 import { useComida } from "../src/hooks/useComida";
 import { useGastos } from "../src/hooks/useGastos";
+import { useListas } from "../src/hooks/useListas";
+import { useMiDia } from "../src/hooks/useMiDia";
 import { usePersonaje } from "../src/hooks/usePersonaje";
 import { usePerfil } from "../src/hooks/usePerfil";
 import { usePlan } from "../src/hooks/usePlan";
 import { useTareas } from "../src/hooks/useTareas";
+import { itemsDelDia } from "../src/storage/miDia";
 import { habitosDeHoy } from "../src/storage/plan";
 import { hoy as fechaHoy } from "../src/utils/fechas";
 import { minutosDelDia } from "../src/utils/horas";
@@ -109,6 +112,8 @@ export default function HoyScreen() {
   const { comida, dia: diaComida, totales: comidaHoy } = useComida({
     reloj: false,
   });
+  const { datos: miDia } = useMiDia();
+  const { listas } = useListas();
 
   // Marcar una tarea: vibración suave solo al completar.
   // (Los hábitos se marcan dentro de TarjetaHabito, que ya vibra por su cuenta.)
@@ -245,6 +250,22 @@ export default function HoyScreen() {
         />
       </View>
 
+      {/* Accesos: Mi día (avance) y Listas (lo que falta) */}
+      <View style={styles.accesos}>
+        <Acceso
+          icono="sunny-outline"
+          titulo="Mi día"
+          detalle={resumenMiDia(miDia, hoyStr)}
+          onPress={() => router.push("/midia")}
+        />
+        <Acceso
+          icono="cart-outline"
+          titulo="Listas"
+          detalle={resumenListas(listas)}
+          onPress={() => router.push("/listas")}
+        />
+      </View>
+
       {errorPlan && (
         <TouchableOpacity
           style={styles.avisoError}
@@ -358,6 +379,43 @@ function Seccion({ icono, titulo, hechos, total, onPress }) {
   );
 }
 
+// "3/7 hechas", "Arma tu día"
+function resumenMiDia(datos, fecha) {
+  if (!datos) return " ";
+  const items = itemsDelDia(datos, fecha);
+  if (items.length === 0) return "Arma tu día";
+  const hechos = items.filter((i) => i.hecho).length;
+  return hechos === items.length ? "¡Completo! 🎉" : `${hechos}/${items.length} hechas`;
+}
+
+// "5 pendientes", "Todo listo"
+function resumenListas(listas) {
+  if (listas.length === 0) return "Compras y cosas por llevar";
+  const faltan = listas.reduce((n, l) => n + l.items.filter((i) => !i.hecho).length, 0);
+  return faltan === 0 ? "Todo listo" : `${faltan} pendiente${faltan === 1 ? "" : "s"}`;
+}
+
+function Acceso({ icono, titulo, detalle, onPress }) {
+  return (
+    <TouchableOpacity
+      style={styles.acceso}
+      onPress={onPress}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={`${titulo}: ${detalle}`}
+    >
+      <Ionicons name={icono} size={20} color={colors.accent} />
+      <View style={styles.accesoInfo}>
+        <Text style={styles.accesoTitulo}>{titulo}</Text>
+        <Text style={styles.accesoDetalle} numberOfLines={1}>
+          {detalle}
+        </Text>
+      </View>
+      <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+    </TouchableOpacity>
+  );
+}
+
 // Tarjeta chica con un número del día y, si hay meta, una barrita de avance
 function Widget({ icono, color, valor, meta, etiqueta, avance, onPress }) {
   const pct = avance == null ? null : Math.min(Math.max(avance, 0), 1);
@@ -391,6 +449,20 @@ function Widget({ icono, color, valor, meta, etiqueta, avance, onPress }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
+  accesos: { flexDirection: "row", gap: espacio.sm, marginBottom: espacio.lg },
+  acceso: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: espacio.sm,
+    backgroundColor: colors.card,
+    borderRadius: radio.tarjeta,
+    padding: espacio.md,
+    minHeight: 56,
+  },
+  accesoInfo: { flex: 1 },
+  accesoTitulo: { ...tipo.subtitulo, color: colors.text },
+  accesoDetalle: { ...tipo.pie, color: colors.textSecondary },
   content: { padding: espacio.lg, paddingBottom: 40 },
 
   header: {

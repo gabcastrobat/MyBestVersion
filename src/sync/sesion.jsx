@@ -6,6 +6,7 @@ import {
   cancelarRecordatoriosHabitos,
   reprogramarRecordatoriosHabitos,
 } from "../storage/recordatoriosHabitos";
+import { cancelarOrganizar } from "../storage/recordatoriosOrganizar";
 import almacen from "./almacen";
 import { llamar } from "./api";
 import {
@@ -140,6 +141,7 @@ export function SesionProvider({ children }) {
         await olvidarSesion();
         await reprogramarAlarmas().catch(() => {});
         await cancelarRecordatoriosHabitos().catch(() => {});
+        await cancelarOrganizar().catch(() => {});
         setVersionDatos((v) => v + 1);
       },
       /**
@@ -159,6 +161,7 @@ export function SesionProvider({ children }) {
         await olvidarSesion();
         await reprogramarAlarmas().catch(() => {});
         await cancelarRecordatoriosHabitos().catch(() => {});
+        await cancelarOrganizar().catch(() => {});
         setVersionDatos((v) => v + 1);
       },
     }),
