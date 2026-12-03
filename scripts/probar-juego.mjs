@@ -21,6 +21,7 @@ import {
   otorgar,
   personajeInicial,
   POCION,
+  premiosDelDia,
   revertir,
   xpParaSubir,
 } from "../src/juego/reglas.js";
@@ -163,6 +164,38 @@ prueba("Un entreno terminado da XP, oro y cuenta", () => {
   assert.equal(r.personaje.contadores.entrenos, 1);
   // La misma sesión no se premia dos veces
   assert.equal(otorgar(r.personaje, "entreno:s1:2026-11-30", { tipo: "entreno", texto: "x" }, AHORA).efecto.xp, 0);
+});
+
+prueba("Tope diario: más de 10 tareas el mismo día ya no dan XP", () => {
+  let p = personajeInicial(AHORA);
+  for (let i = 0; i < 10; i++) {
+    p = otorgar(p, `tarea:t${i}:2026-11-30`, { tipo: "tarea_Alta", texto: "x" }, AHORA).personaje;
+  }
+  const xpAntes = p.xp + p.nivel * 1000;
+  const r = otorgar(p, "tarea:t10:2026-11-30", { tipo: "tarea_Alta", texto: "x" }, AHORA);
+  assert.equal(r.personaje, p);
+  assert.equal(r.efecto.xp, 0);
+  assert.match(r.efecto.tope, /tope de 10 tareas/);
+  assert.equal(r.personaje.xp + r.personaje.nivel * 1000, xpAntes);
+  // Otro día vuelve a dar
+  const otroDia = otorgar(p, "tarea:t11:2026-12-01", { tipo: "tarea_Alta", texto: "x" }, AHORA);
+  assert.equal(otroDia.efecto.xp, 15);
+  // Desmarcar una libera el cupo
+  const sinUna = revertir(p, "tarea:t0:2026-11-30", "x", AHORA).personaje;
+  assert.equal(premiosDelDia(sinUna, "tarea", "2026-11-30"), 9);
+  assert.equal(otorgar(sinUna, "tarea:t12:2026-11-30", { tipo: "tarea_Alta", texto: "x" }, AHORA).efecto.xp, 15);
+});
+
+prueba("Bitácora: una con premio por día; victorias dan XP", () => {
+  let p = personajeInicial(AHORA);
+  const a = otorgar(p, "bitacora:b1:2026-11-30", { tipo: "bitacora", texto: "x", contador: "bitacoras" }, AHORA);
+  assert.equal(a.efecto.xp, 8);
+  assert.equal(a.personaje.contadores.bitacoras, 1);
+  const b = otorgar(a.personaje, "bitacora:b2:2026-11-30", { tipo: "bitacora", texto: "x" }, AHORA);
+  assert.equal(b.efecto.xp, 0);
+  assert.ok(b.efecto.tope);
+  const v = otorgar(p, "victoria:v1:2026-11-30", { tipo: "victoria", texto: "x", contador: "victorias" }, AHORA);
+  assert.equal(v.efecto.xp, 8);
 });
 
 prueba("Tienda: canjea si alcanza el oro; la poción cura sin pasarse", () => {

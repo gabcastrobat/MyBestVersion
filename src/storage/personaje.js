@@ -29,6 +29,7 @@ function avisar(efecto, personaje) {
     efecto.hp ||
     efecto.subioNivel ||
     efecto.murio ||
+    efecto.tope ||
     efecto.logros.length;
   if (!hayAlgo) return;
   for (const fn of oyentes) {

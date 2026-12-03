@@ -28,6 +28,7 @@ import {
   POCION,
   RECOMPENSAS,
   titulo,
+  TOPE_DIARIO,
   xpParaSubir,
 } from "../src/juego/reglas";
 
@@ -335,7 +336,12 @@ export default function PersonajeScreen() {
             <Regla
               icono="checkmark-done"
               color={COLORES_JUEGO.xp}
-              texto={`Tareas: Alta +${RECOMPENSAS.tarea_Alta.xp} XP, Media +${RECOMPENSAS.tarea_Media.xp}, Baja +${RECOMPENSAS.tarea_Baja.xp}. Entreno terminado en el gym: +${RECOMPENSAS.entreno.xp} XP.`}
+              texto={`Tareas: Alta +${RECOMPENSAS.tarea_Alta.xp} XP, Media +${RECOMPENSAS.tarea_Media.xp}, Baja +${RECOMPENSAS.tarea_Baja.xp} (hasta ${TOPE_DIARIO.tarea} tareas con premio al día). Entreno terminado en el gym: +${RECOMPENSAS.entreno.xp} XP.`}
+            />
+            <Regla
+              icono="book"
+              color={COLORES_JUEGO.xp}
+              texto={`Escribir en tu bitácora +${RECOMPENSAS.bitacora.xp} XP (una vez al día). Tachar una victoria rápida +${RECOMPENSAS.victoria.xp} XP (hasta ${TOPE_DIARIO.victoria} al día).`}
             />
             <Regla
               icono="restaurant"

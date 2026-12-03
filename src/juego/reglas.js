@@ -30,7 +30,27 @@ export const RECOMPENSAS = {
   ayuno: { xp: 20, oro: 10 },
   peso: { xp: 3, oro: 1 },
   metas_comida: { xp: 5, oro: 0 },
+  victoria: { xp: 8, oro: 4 },
+  bitacora: { xp: 8, oro: 4 },
 };
+
+// Topes diarios por familia de premio (el prefijo de la clave, "tarea:...").
+// Sin tope se podía crear, completar y borrar tareas sin fin para subir de
+// nivel. Pasado el tope la acción sigue contando para ti, pero sin XP ni oro.
+export const TOPE_DIARIO = { tarea: 10, victoria: 5, bitacora: 1 };
+
+const NOMBRE_TOPE = {
+  tarea: "tareas",
+  victoria: "victorias rápidas",
+  bitacora: "bitácoras",
+};
+
+/** Premios de esta familia ya dados el día `fecha` (claves "familia:id:fecha"). */
+export function premiosDelDia(p, familia, fecha) {
+  return Object.keys(p.otorgados).filter(
+    (k) => k.startsWith(`${familia}:`) && k.endsWith(`:${fecha}`),
+  ).length;
+}
 
 // Comidas que dan recompensa por día. Registrar la 7.ª sigue sirviendo para
 // tus números, pero ya no da XP (así no se "farmea" registrando de más).
@@ -66,6 +86,8 @@ export const CONTADORES_INICIALES = {
   canjes: 0,
   pociones: 0,
   muertes: 0,
+  victorias: 0,
+  bitacoras: 0,
 };
 
 // Recompensas que trae la tienda desde el inicio. El usuario agrega las suyas
@@ -236,6 +258,17 @@ export function otorgar(p, clave, accion, ahora = new Date()) {
   if (p.otorgados[clave]) return { personaje: p, efecto };
   const base = RECOMPENSAS[accion.tipo];
   if (!base) return { personaje: p, efecto };
+
+  // Tope diario de la familia (la fecha es lo último de la clave)
+  const familia = clave.split(":")[0];
+  const tope = TOPE_DIARIO[familia];
+  if (tope !== undefined) {
+    const fecha = clave.slice(clave.lastIndexOf(":") + 1);
+    if (premiosDelDia(p, familia, fecha) >= tope) {
+      efecto.tope = `Llegaste al tope de ${tope} ${NOMBRE_TOPE[familia]} con premio por hoy`;
+      return { personaje: p, efecto };
+    }
+  }
 
   const mult = bonoRacha(accion.racha ?? 0);
   const xp = Math.round(base.xp * mult);

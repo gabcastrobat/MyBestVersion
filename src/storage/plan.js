@@ -406,12 +406,26 @@ export const agregarVictoria = enSerie(async (nombre) => {
   return plan;
 });
 
+// Tachar una victoria da XP (con tope diario, ver TOPE_DIARIO). La clave
+// lleva el día en que se tachó: destacharla quita justo ese premio.
 export const toggleVictoria = enSerie(async (id) => {
   const plan = await getPlan();
-  plan.victorias = plan.victorias.map((v) =>
-    v.id === id ? { ...v, hecha: !v.hecha } : v,
-  );
+  const antes = plan.victorias.find((v) => v.id === id);
+  if (!antes) return plan;
+  const hecha = !antes.hecha;
+  const actualizada = { ...antes, hecha, hechaEn: hecha ? hoy() : null };
+  plan.victorias = plan.victorias.map((v) => (v.id === id ? actualizada : v));
   await guardar(plan);
+
+  if (hecha) {
+    await premiar(`victoria:${id}:${actualizada.hechaEn}`, {
+      tipo: "victoria",
+      texto: `Victoria: ${antes.nombre}`,
+      contador: "victorias",
+    });
+  } else if (antes.hechaEn) {
+    await quitarPremio(`victoria:${id}:${antes.hechaEn}`, antes.nombre);
+  }
   return plan;
 });
 

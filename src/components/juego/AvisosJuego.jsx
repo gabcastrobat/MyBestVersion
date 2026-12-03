@@ -45,6 +45,14 @@ function textoDe(efecto, personaje) {
       sub: `${l.desc} · +${l.oro} oro`,
     };
   }
+  if (efecto.tope) {
+    return {
+      icono: "hourglass-outline",
+      color: colors.textSecondary,
+      titulo: "Sin XP esta vez",
+      sub: `${efecto.tope}. ¡Igual cuenta!`,
+    };
+  }
   const partes = [];
   if (efecto.xp) partes.push(`${efecto.xp > 0 ? "+" : ""}${efecto.xp} XP`);
   if (efecto.oro) partes.push(`${efecto.oro > 0 ? "+" : ""}${efecto.oro} oro`);

@@ -134,6 +134,23 @@ export const LOGROS = [
     oro: 40,
     cumple: (p) => p.contadores.ayunos >= 10,
   },
+  // Mente
+  {
+    id: "bitacoras_7",
+    nombre: "Cronista",
+    desc: "Escribe 7 días en tu bitácora",
+    icono: "book-outline",
+    oro: 15,
+    cumple: (p) => (p.contadores.bitacoras ?? 0) >= 7,
+  },
+  {
+    id: "victorias_10",
+    nombre: "Resolutivo",
+    desc: "Tacha 10 victorias rápidas",
+    icono: "flash-outline",
+    oro: 15,
+    cumple: (p) => (p.contadores.victorias ?? 0) >= 10,
+  },
   // Tienda y vida
   {
     id: "primer_canje",
