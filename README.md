@@ -8,12 +8,13 @@ dispositivo con AsyncStorage.
 
 | Tab      | Qué hace |
 | -------- | -------- |
-| Hoy      | Progreso del día con cuy motivador, lista única de hábitos y tareas marcables, gasto de hoy |
+| Hoy      | Saludo con tu foto, personaje con el progreso del día y el cuy, widgets de comida, agua y gasto, hábitos agrupados por mañana/tarde/noche y tareas |
 | Más      | Menú con Mi plan, Gym, Alarmas, Gastos y Perfil (las pestañas de la barra son Hoy, Hábitos, Tareas, Calendario y Más) |
-| Hábitos  | Rutinas y hábitos ancla unificados: hora con recordatorio diario (opcional), versión mínima, meta de días por semana y máx. 3 hábitos ancla; incluye la cola de metas por área y el historial |
-| Tareas   | Tareas con prioridad; al cambiar de día se limpian las ya completadas |
-| Gastos   | Gastos por Hoy / Semana / Mes con gráfico por categoría |
-| Perfil   | Nombre, email, teléfono y foto |
+| Hábitos  | Rutinas y hábitos ancla unificados: hora con recordatorio (opcional), versión mínima, días fijos (L–D) o meta de días por semana, mapa de los últimos 7 días y máx. 3 hábitos ancla; incluye la cola de metas por área y el historial |
+| Tareas   | Tareas con prioridad: tocar para completar, mantener para editar, deslizar para borrar; abajo, lo completado los últimos días |
+| Calendario | Hábitos, tareas, entrenos, bitácoras, comidas y gastos de cada día |
+| Gastos   | Por día / semana / mes con navegación a periodos anteriores, gráfico por categoría, tocar un gasto para editarlo y registrar gastos de días pasados |
+| Perfil   | Nombre, teléfono y foto; cuenta: sincronizar, cambiar contraseña, exportar tus datos (JSON), cerrar sesión y borrar la cuenta |
 | Mi plan  | Victorias rápidas y revisión semanal (acceso desde Más) |
 | Comida   | Estilo BitePal: calorías y macros con foto o texto (IA), agua, ayuno intermitente, peso, metas calculadas y el cuy como compañero (acceso desde Más) |
 | Personaje | Gamificación estilo Habitica: nivel, XP, oro, vida, tienda de recompensas propias y logros (desde Más o la tarjeta de Hoy) |
@@ -34,24 +35,33 @@ app/api/*+api.ts  →  src/server/*  →  Neon (Postgres)
    (EAS Hosting)      (solo servidor)
 ```
 
-- **Cuentas**: `POST /api/auth/registro`, `POST /api/auth/login`, `GET /api/auth/yo`.
+- **Cuentas**: `POST /api/auth/registro`, `POST /api/auth/login`, `GET /api/auth/yo`,
+  `POST /api/auth/password` (`{actual, nueva}` → token nuevo) y
+  `DELETE /api/auth/cuenta` (`{password}`: borra la cuenta y todos sus datos).
   Contraseñas con PBKDF2-SHA256 + sal; la sesión es un JWT (180 días) guardado
   con `expo-secure-store`. Sin sesión, la app muestra `PantallaCuenta`.
+  Cambiar la contraseña invalida los tokens anteriores (`password_cambiado_en`).
+  El login se bloquea 15 min tras 8 fallos por correo o 30 por IP (`intentos_login`).
 - **Datos**: los archivos de `src/storage` usan `src/sync/almacen.js` en vez de
   AsyncStorage. Escriben en el dispositivo (funciona sin internet) y marcan la
   clave como pendiente; `src/sync/motor.js` la sube a los 2 s y baja lo nuevo
   al abrir la app o volver a ella. Cada clave viaja entera; gana la última
-  escritura que llega al servidor.
+  escritura que llega al servidor. La subida va en lotes de ~3,5 MB; el
+  historial de actividades se parte por año (`actividades_2026`, ...) para que
+  ninguna clave pase el límite de 4 MB del servidor.
 - **Qué se sincroniza**: ver `CLAVES_SINCRONIZADAS` en `src/sync/almacen.js`.
   El entreno en curso, el caché del clima y los respaldos se quedan locales.
   Las **fotos** (perfil y prendas) siguen en el dispositivo: en el otro se ve
-  la prenda sin foto.
+  la prenda sin foto y el perfil con la inicial. La foto de perfil vive en la
+  clave local `perfil_foto`, que se borra al cerrar sesión.
 - **Primer inicio de sesión en un dispositivo**: manda la nube; lo local que
   era distinto queda en `respaldo_local_<clave>` y lo que solo existía aquí se sube.
 - **Cerrar sesión** (Perfil → Cuenta) sube lo pendiente y borra los datos del
   dispositivo; vuelven al iniciar sesión.
 
-Esquema: `db/schema.sql` (`usuarios`, `datos_usuario`). Para aplicarlo:
+Esquema: `db/schema.sql` (`usuarios`, `datos_usuario`, `intentos_login`).
+Para aplicarlo (**obligatorio** tras actualizar: agrega `password_cambiado_en`
+e `intentos_login`, que usan el login y el cambio de contraseña):
 
 ```bash
 npm run db:migrar
@@ -66,6 +76,11 @@ vez que se abre la app tras la actualización se migra solo: las rutinas pasan a
 hábitos conservando su id (y su recordatorio) y su racha se reconstruye desde el
 historial. Quedan copias en `plan_mejora_backup_v1` y `rutinas_backup_v1`.
 
+Frecuencia: `diasProgramados` (ej. `[1, 3, 5]` = lun, mié, vie; `null` = todos
+los días) o `metaSemanal` (N veces por semana, cualquier día). Con días fijos
+el recordatorio se programa solo esos días y la racha salta los días libres;
+con meta semanal la racha se cuenta en semanas cumplidas.
+
 ### Gamificación (estilo Habitica)
 
 ```
@@ -75,9 +90,11 @@ src/juego/reglas.js, logros.js   →  src/storage/personaje.js  →  usePersonaj
 ```
 
 - **Ganar**: hábito (+10 XP / +5 oro, mínimo la mitad, bono por racha hasta +50 %),
-  tareas según prioridad, comidas (hasta 6 al día), meta de agua, ayuno cumplido, peso.
+  tareas según prioridad, comidas (hasta 6 al día), meta de agua, ayuno cumplido, peso,
+  victorias rápidas y bitácoras (+8 XP / +4 oro).
   Cada premio se guarda con una clave `tipo:id:fecha`: desmarcar lo devuelve exacto
-  y no se puede cobrar dos veces.
+  y no se puede cobrar dos veces. Tope diario (`TOPE_DIARIO`): 10 tareas,
+  5 victorias y 1 bitácora con premio; pasado el tope se marcan igual, sin XP.
 - **Perder**: al abrir la app en un día nuevo (`storage/cierreDiario.js`) cada hábito
   **diario** no cumplido quita 5 de vida (7 si es ancla). Máx. 7 días hacia atrás.
   Vida en 0 = muerte suave: conservas el nivel, pierdes la mitad del oro y la XP del nivel.
@@ -87,6 +104,8 @@ src/juego/reglas.js, logros.js   →  src/storage/personaje.js  →  usePersonaj
 ### Comida (estilo BitePal) e IA
 
 - Todo en la clave `comida` (`src/storage/comida.js`); las fotos NO se guardan.
+- Cuota diaria por usuario según la hora de Colombia; solo cuentan los análisis
+  que salieron bien.
 - La foto se reduce a 768 px y va a `POST /api/comida/analizar`, que llama a Gemini
   con la clave del servidor (`src/server/gemini.ts`) y devuelve alimentos con
   calorías y macros. La app nunca ve la API key. Todo se puede corregir antes de guardar.
