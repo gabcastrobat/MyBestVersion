@@ -21,7 +21,9 @@ import {
   ICONO_ORO,
 } from "../src/components/juego/BarraStat";
 import { colors } from "../src/constants/colors";
+import { TarjetaJefe } from "../src/components/juego/TarjetaJefe";
 import { usePersonaje } from "../src/hooks/usePersonaje";
+import { PREMIO_JEFE } from "../src/juego/jefe";
 import { LOGROS } from "../src/juego/logros";
 import {
   DANO,
@@ -211,6 +213,8 @@ export default function PersonajeScreen() {
           </View>
         ) : null}
 
+        <TarjetaJefe personaje={personaje} />
+
         <Chips
           opciones={PESTANAS}
           valor={pestana}
@@ -367,6 +371,11 @@ export default function PersonajeScreen() {
               icono="arrow-up-circle"
               color={COLORES_JUEGO.nivel}
               texto="Subir de nivel llena tu vida. Comer nunca quita vida: registrar es para entenderte, no para castigarte."
+            />
+            <Regla
+              icono="trophy"
+              color={COLORES_JUEGO.oro}
+              texto={`Jefe de la semana: cada lunes llega uno nuevo y cada punto de XP le quita uno de vida. Si lo vences antes del domingo: +${PREMIO_JEFE.xp} XP y +${PREMIO_JEFE.oro} oro. Si se escapa no pierdes nada.`}
             />
           </View>
         )}

@@ -151,6 +151,22 @@ export const LOGROS = [
     oro: 15,
     cumple: (p) => (p.contadores.victorias ?? 0) >= 10,
   },
+  {
+    id: "jefes_1",
+    nombre: "Cazajefes",
+    desc: "Vence a tu primer jefe semanal",
+    icono: "skull-outline",
+    oro: 10,
+    cumple: (p) => (p.contadores.jefes ?? 0) >= 1,
+  },
+  {
+    id: "jefes_4",
+    nombre: "Un mes invicto",
+    desc: "Vence 4 jefes semanales",
+    icono: "shield-checkmark-outline",
+    oro: 30,
+    cumple: (p) => (p.contadores.jefes ?? 0) >= 4,
+  },
   // Tienda y vida
   {
     id: "primer_canje",

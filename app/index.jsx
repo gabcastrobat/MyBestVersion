@@ -14,6 +14,7 @@ import { Avatar } from "../src/components/Avatar";
 import { Boton } from "../src/components/Boton";
 import { EstadoVacio } from "../src/components/EstadoVacio";
 import { FilaMarcable } from "../src/components/FilaMarcable";
+import { TarjetaJefe } from "../src/components/juego/TarjetaJefe";
 import { TarjetaPersonaje } from "../src/components/juego/TarjetaPersonaje";
 import { TarjetaHabito } from "../src/components/TarjetaHabito";
 import { colors } from "../src/constants/colors.js";
@@ -209,6 +210,9 @@ export default function HoyScreen() {
       ) : (
         <View style={styles.tarjeta}>{progresoDia}</View>
       )}
+
+      {/* Jefe de la semana: la XP de hoy le pega */}
+      <TarjetaJefe personaje={personaje} compacta onPress={() => router.push("/personaje")} />
 
       {/* Mini widgets: comida, agua y gasto de hoy */}
       <View style={styles.widgets}>

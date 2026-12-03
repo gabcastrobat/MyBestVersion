@@ -11,7 +11,8 @@
 // `efecto` es lo que la app muestra en el aviso: { xp, oro, hp, subioNivel,
 // bajoNivel, murio, logros: [...] }.
 
-import { diaAnterior, diaSemana, fechaLocal } from "../utils/fechas.js";
+import { diaAnterior, diaSemana, fechaLocal, inicioSemana } from "../utils/fechas.js";
+import { conJefeDeLaSemana, PREMIO_JEFE } from "./jefe.js";
 import { revisarLogros } from "./logros.js";
 
 export const HP_MAX = 50;
@@ -88,6 +89,7 @@ export const CONTADORES_INICIALES = {
   muertes: 0,
   victorias: 0,
   bitacoras: 0,
+  jefes: 0,
 };
 
 // Recompensas que trae la tienda desde el inicio. El usuario agrega las suyas
@@ -147,6 +149,9 @@ export function personajeInicial(ahora = new Date()) {
     logros: {}, // id → fecha ISO en que se desbloqueó
     tienda: RECOMPENSAS_TIENDA_INICIALES.map((r) => ({ ...r })),
     canjes: [], // [{ id, nombre, costo, fecha }] (últimos 50)
+    // Jefe semanal (ver jefe.js): el de esta semana y cómo terminó el anterior
+    jefe: null,
+    jefeAnterior: null,
     historial: [], // [{ id, fecha, texto, xp, oro, hp }] (últimos 60)
   };
 }
@@ -213,6 +218,39 @@ function aplicarXp(p, delta, efecto) {
   }
   if (xp < 0) xp = 0;
   return { ...p, nivel, xp, hp };
+}
+
+/**
+ * La XP ganada le pega al jefe de la semana. Si lo vence: premio extra.
+ * `efecto.jefe` = { nombre, dano, hp, hpMax, vencido }.
+ */
+function golpearJefe(p, clave, dano, efecto, ahora) {
+  if (dano <= 0) return p;
+  let r = conJefeDeLaSemana(p, ahora);
+  const jefe = r.jefe;
+  if (jefe.vencidoEn) return r;
+  const golpe = Math.min(dano, jefe.hp);
+  const hp = jefe.hp - golpe;
+  const vencido = hp <= 0;
+  r = {
+    ...r,
+    jefe: {
+      ...jefe,
+      hp,
+      golpes: { ...jefe.golpes, [clave]: golpe },
+      vencidoEn: vencido ? ahora.toISOString() : null,
+    },
+  };
+  efecto.jefe = { nombre: jefe.nombre, dano: golpe, hp, hpMax: jefe.hpMax, vencido };
+  if (vencido) {
+    r = aplicarXp(r, PREMIO_JEFE.xp, efecto);
+    r.oro += PREMIO_JEFE.oro;
+    efecto.xp += PREMIO_JEFE.xp;
+    efecto.oro += PREMIO_JEFE.oro;
+    r.contadores = { ...r.contadores, jefes: (r.contadores.jefes ?? 0) + 1 };
+    r.historial = anotar(r, `Venciste a ${jefe.nombre}`, PREMIO_JEFE, ahora);
+  }
+  return r;
 }
 
 // Racha global: cuenta días distintos con algo cumplido.
@@ -290,6 +328,7 @@ export function otorgar(p, clave, accion, ahora = new Date()) {
   }
   r = actualizarRacha(r, fechaLocal(ahora));
   r.historial = anotar(r, accion.texto, { xp, oro }, ahora);
+  r = golpearJefe(r, clave, xp, efecto, ahora);
   r = conLogros(r, efecto, ahora);
   return { personaje: r, efecto };
 }
@@ -323,6 +362,16 @@ export function revertir(p, clave, texto, ahora = new Date()) {
     { xp: -dado.xp, oro: -oroQuitado },
     ahora,
   );
+  // El jefe recupera lo que le quitó esa acción (si sigue en pie y es de
+  // esta semana; un jefe vencido se queda vencido)
+  const jefe = r.jefe;
+  const golpe = jefe?.golpes?.[clave];
+  if (golpe && !jefe.vencidoEn && jefe.semana === inicioSemana(ahora)) {
+    const golpes = { ...jefe.golpes };
+    delete golpes[clave];
+    r.jefe = { ...jefe, hp: Math.min(jefe.hpMax, jefe.hp + golpe), golpes };
+    efecto.jefe = { nombre: jefe.nombre, dano: -golpe, hp: r.jefe.hp, hpMax: jefe.hpMax, vencido: false };
+  }
   return { personaje: r, efecto };
 }
 
