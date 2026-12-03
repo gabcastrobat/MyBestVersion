@@ -79,7 +79,13 @@
       ],
       "react-native-notify-kit",
       "expo-asset",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "MyBestVersion usa Face ID para que solo tú puedas abrir tus datos."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

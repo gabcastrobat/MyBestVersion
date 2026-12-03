@@ -1,7 +1,16 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
-import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  StyleSheet,
+  Switch,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { colors } from "../constants/colors";
+import { bloqueoActivo, bloqueoDisponible, cambiarBloqueo } from "../storage/bloqueo";
 import { exportarDatos } from "../sync/exportar";
 import { useSesion } from "../sync/sesion";
 import { Boton } from "./Boton";
@@ -24,6 +33,22 @@ export function SeccionCuenta() {
   // null | "password" | "borrar"
   const [hoja, setHoja] = useState(null);
   const [exportando, setExportando] = useState(false);
+  // Bloqueo con huella: null = el teléfono no puede (no se muestra la opción)
+  const [bloqueo, setBloqueo] = useState(null);
+
+  useEffect(() => {
+    (async () => {
+      if (await bloqueoDisponible()) setBloqueo(await bloqueoActivo());
+    })().catch(() => {});
+  }, []);
+
+  async function alternarBloqueo(activo) {
+    try {
+      setBloqueo(await cambiarBloqueo(activo));
+    } catch (e) {
+      Alert.alert("Bloqueo con huella", e.message);
+    }
+  }
 
   async function exportar() {
     setExportando(true);
@@ -113,6 +138,18 @@ export function SeccionCuenta() {
         <Ionicons name="key-outline" size={18} color={colors.text} />
         <Text style={styles.botonTexto}>Cambiar contraseña</Text>
       </TouchableOpacity>
+      {bloqueo !== null ? (
+        <View style={styles.boton}>
+          <Ionicons name="finger-print-outline" size={18} color={colors.text} />
+          <Text style={[styles.botonTexto, { flex: 1 }]}>Bloquear con huella</Text>
+          <Switch
+            value={bloqueo}
+            onValueChange={alternarBloqueo}
+            trackColor={{ true: colors.accent }}
+            accessibilityLabel="Bloquear la app con huella"
+          />
+        </View>
+      ) : null}
       <TouchableOpacity
         style={styles.boton}
         onPress={exportar}

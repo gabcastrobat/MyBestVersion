@@ -5,6 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, TouchableOpacity, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AvisosJuego } from "../src/components/juego/AvisosJuego";
+import { BloqueoApp } from "../src/components/BloqueoApp";
 import { PantallaCuenta } from "../src/components/PantallaCuenta";
 import { colors } from "../src/constants/colors";
 import { useNotificationObserver } from "../src/hooks/useNotificationObserver";
@@ -73,7 +74,11 @@ function SegunSesion() {
     );
   }
   if (estado === "sin_sesion") return <PantallaCuenta />;
-  return <AppPrincipal />;
+  return (
+    <BloqueoApp>
+      <AppPrincipal />
+    </BloqueoApp>
+  );
 }
 
 function AppPrincipal() {
