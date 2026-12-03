@@ -11,6 +11,9 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 export const CLAVES_SINCRONIZADAS = new Set([
   "perfil",
   "gastos",
+  "gastos_presupuesto",
+  "enfoque_sesiones",
+  "resumenes_semana",
   "alarmas",
   "actividades",
   "tareas",
@@ -26,6 +29,25 @@ export const CLAVES_SINCRONIZADAS = new Set([
   "comida",
   "personaje",
 ]);
+
+// Claves que se parten por año para que ninguna crezca sin límite (el
+// servidor acepta como máximo 4 MB por envío). Ej: "actividades_2026".
+const CLAVE_POR_ANIO = /^actividades_\d{4}$/;
+
+/** ¿Esta clave viaja entre dispositivos? */
+export function esSincronizada(clave) {
+  return CLAVES_SINCRONIZADAS.has(clave) || CLAVE_POR_ANIO.test(clave);
+}
+
+/** Todas las claves sincronizadas que hay ahora en el dispositivo. */
+export async function clavesSincronizadasLocales() {
+  const todas = await AsyncStorage.getAllKeys();
+  return [...new Set([...CLAVES_SINCRONIZADAS, ...todas.filter(esSincronizada)])];
+}
+
+// Claves de la cuenta que NO viajan a la nube pero que tampoco deben quedar
+// en el teléfono al cerrar sesión (si no, la siguiente cuenta las vería).
+export const CLAVES_LOCALES_DE_CUENTA = ["perfil_foto", "enfoque_en_curso"];
 
 const K_PENDIENTES = "__sync_pendientes";
 
@@ -46,7 +68,7 @@ async function marcar(claves) {
   const p = await cargarPendientes();
   let alguna = false;
   for (const k of claves) {
-    if (!CLAVES_SINCRONIZADAS.has(k)) continue;
+    if (!esSincronizada(k)) continue;
     p[k] = (p[k] ?? 0) + 1;
     alguna = true;
   }
@@ -84,6 +106,8 @@ export async function borrarPendientes() {
 
 const almacen = {
   getItem: (k) => AsyncStorage.getItem(k),
+  getAllKeys: () => AsyncStorage.getAllKeys(),
+  multiGet: (claves) => AsyncStorage.multiGet(claves),
   async setItem(k, v) {
     await AsyncStorage.setItem(k, v);
     await marcar([k]);

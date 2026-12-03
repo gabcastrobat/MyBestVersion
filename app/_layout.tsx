@@ -3,7 +3,9 @@ import { type Href, Tabs, useRouter } from "expo-router";
 import { useEffect } from "react";
 import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, TouchableOpacity, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AvisosJuego } from "../src/components/juego/AvisosJuego";
+import { BloqueoApp } from "../src/components/BloqueoApp";
 import { PantallaCuenta } from "../src/components/PantallaCuenta";
 import { colors } from "../src/constants/colors";
 import { useNotificationObserver } from "../src/hooks/useNotificationObserver";
@@ -15,8 +17,9 @@ import { SesionProvider, useSesion, useVersionDatos } from "../src/sync/sesion";
 // Las 5 pestañas visibles, en el orden en que aparecen en la barra.
 // Lo demás (Bitácoras, Comida, Personaje, Plan, Gym, Alarmas, Gastos, Armario,
 // Perfil) se llega desde "Más" (Personaje también desde la tarjeta de Hoy).
+// `sinBarra`: la pantalla dibuja su propio encabezado (Hoy tiene el saludo).
 const PESTANAS = [
-  { name: "index", title: "Hoy", icon: "today-outline" },
+  { name: "index", title: "Hoy", icon: "today-outline", sinBarra: true },
   // La ruta se sigue llamando "rutinas" (las notificaciones guardadas apuntan ahí)
   { name: "rutinas", title: "Hábitos", icon: "repeat-outline" },
   { name: "tareas", title: "Tareas", icon: "checkmark-circle-outline" },
@@ -35,6 +38,7 @@ const OCULTAS = [
   { name: "gimnasio", title: "Gym", atras: true },
   { name: "alarmas", title: "Alarmas", atras: true },
   { name: "gastos", title: "Gastos", atras: true },
+  { name: "enfoque", title: "Enfoque", atras: true },
   { name: "armario", title: "Armario", atras: true },
   { name: "perfil", title: "Perfil", atras: true },
   { name: "entreno", title: "Entreno en curso", atras: false },
@@ -42,10 +46,13 @@ const OCULTAS = [
 
 export default function RootLayout() {
   return (
-    <SesionProvider>
-      <StatusBar style="light" />
-      <SegunSesion />
-    </SesionProvider>
+    // Raíz de gestos: la necesitan los gestos de deslizar (ej: borrar tareas)
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SesionProvider>
+        <StatusBar style="light" />
+        <SegunSesion />
+      </SesionProvider>
+    </GestureHandlerRootView>
   );
 }
 
@@ -67,7 +74,11 @@ function SegunSesion() {
     );
   }
   if (estado === "sin_sesion") return <PantallaCuenta />;
-  return <AppPrincipal />;
+  return (
+    <BloqueoApp>
+      <AppPrincipal />
+    </BloqueoApp>
+  );
 }
 
 function AppPrincipal() {
@@ -93,7 +104,8 @@ function AppPrincipal() {
     );
   }, []);
 
-  // Si no hay historial (ej: se abrió desde una notificación) vuelve a "Más"
+  // Vuelve a la pantalla de la que viniste (ver backBehavior abajo). Si no hay
+  // historial (ej: se abrió desde una notificación) vuelve a "Más".
   function volver() {
     if (router.canGoBack()) router.back();
     // El cast evita el error de tipos mientras Expo no regenere las rutas tipadas
@@ -104,6 +116,10 @@ function AppPrincipal() {
     // View contenedor: los avisos del juego flotan encima de cualquier pestaña
     <View style={{ flex: 1 }}>
       <Tabs
+        // Por defecto las pestañas "vuelven" siempre a la primera (Hoy). Con
+        // "history" la flecha y el botón atrás de Android regresan a donde
+        // estabas: si abriste Gastos desde Más, vuelves a Más.
+        backBehavior="history"
         screenOptions={{
           sceneStyle: { backgroundColor: colors.background },
           tabBarStyle: {
@@ -123,6 +139,7 @@ function AppPrincipal() {
             name={p.name}
             options={{
               title: p.title,
+              headerShown: !("sinBarra" in p && p.sinBarra),
               tabBarIcon: ({ color, size }) => (
                 <Ionicons name={p.icon} size={size} color={color} />
               ),

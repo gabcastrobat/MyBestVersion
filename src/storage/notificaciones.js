@@ -48,32 +48,59 @@ export function parseHora(hora) {
   return { hora24, minutos: minutos || 0 };
 }
 
-export async function programarRecordatorio(id, nombre, hora) {
+/**
+ * Recordatorio de un hábito a la hora `hora` ("7:30 PM").
+ * @param {number[]|null} dias  días de la semana (0 = domingo ... 6 = sábado).
+ *   Con días: un aviso semanal por cada uno (id "<id>-d<dia>").
+ *   Sin días: un aviso diario (id "<id>").
+ */
+export async function programarRecordatorio(id, nombre, hora, dias = null) {
   try {
     const { hora24, minutos } = parseHora(hora);
-    await Notifications.scheduleNotificationAsync({
-      identifier: id,
-      content: {
-        title: "⏰ My Best Version",
-        body: `Es hora de: ${nombre}`,
-        data: { url: "/rutinas", rutinaId: id },
-      },
-      // Trigger diario: funciona en Android y en iOS
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DAILY,
-        hour: hora24,
-        minute: minutos,
-        channelId: CHANNEL_ID,
-      },
-    });
+    const content = {
+      title: "⏰ My Best Version",
+      body: `Es hora de: ${nombre}`,
+      data: { url: "/rutinas", rutinaId: id },
+    };
+    if (!dias?.length) {
+      await Notifications.scheduleNotificationAsync({
+        identifier: id,
+        content,
+        // Trigger diario: funciona en Android y en iOS
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          hour: hora24,
+          minute: minutos,
+          channelId: CHANNEL_ID,
+        },
+      });
+      return;
+    }
+    for (const dia of dias) {
+      await Notifications.scheduleNotificationAsync({
+        identifier: `${id}-d${dia}`,
+        content,
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
+          weekday: dia + 1, // aquí 1 = domingo (en JS getDay() es 0)
+          hour: hora24,
+          minute: minutos,
+          channelId: CHANNEL_ID,
+        },
+      });
+    }
   } catch (e) {
     console.log("Error programando notificación:", e);
   }
 }
 
+/** Cancela el recordatorio del hábito, sea diario o por días. */
 export async function cancelarRecordatorio(id) {
   try {
-    await Notifications.cancelScheduledNotificationAsync(id);
+    const ids = [id, ...[0, 1, 2, 3, 4, 5, 6].map((d) => `${id}-d${d}`)];
+    await Promise.all(
+      ids.map((i) => Notifications.cancelScheduledNotificationAsync(i)),
+    );
   } catch (e) {
     console.log("Error cancelando notificación:", e);
   }

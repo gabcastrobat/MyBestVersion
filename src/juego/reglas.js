@@ -11,7 +11,8 @@
 // `efecto` es lo que la app muestra en el aviso: { xp, oro, hp, subioNivel,
 // bajoNivel, murio, logros: [...] }.
 
-import { diaAnterior, fechaLocal } from "../utils/fechas.js";
+import { diaAnterior, diaSemana, fechaLocal, inicioSemana } from "../utils/fechas.js";
+import { conJefeDeLaSemana, PREMIO_JEFE } from "./jefe.js";
 import { revisarLogros } from "./logros.js";
 
 export const HP_MAX = 50;
@@ -30,7 +31,29 @@ export const RECOMPENSAS = {
   ayuno: { xp: 20, oro: 10 },
   peso: { xp: 3, oro: 1 },
   metas_comida: { xp: 5, oro: 0 },
+  victoria: { xp: 8, oro: 4 },
+  bitacora: { xp: 8, oro: 4 },
+  enfoque: { xp: 8, oro: 4 },
 };
+
+// Topes diarios por familia de premio (el prefijo de la clave, "tarea:...").
+// Sin tope se podía crear, completar y borrar tareas sin fin para subir de
+// nivel. Pasado el tope la acción sigue contando para ti, pero sin XP ni oro.
+export const TOPE_DIARIO = { tarea: 10, victoria: 5, bitacora: 1, enfoque: 6 };
+
+const NOMBRE_TOPE = {
+  tarea: "tareas",
+  victoria: "victorias rápidas",
+  bitacora: "bitácoras",
+  enfoque: "sesiones de enfoque",
+};
+
+/** Premios de esta familia ya dados el día `fecha` (claves "familia:id:fecha"). */
+export function premiosDelDia(p, familia, fecha) {
+  return Object.keys(p.otorgados).filter(
+    (k) => k.startsWith(`${familia}:`) && k.endsWith(`:${fecha}`),
+  ).length;
+}
 
 // Comidas que dan recompensa por día. Registrar la 7.ª sigue sirviendo para
 // tus números, pero ya no da XP (así no se "farmea" registrando de más).
@@ -66,6 +89,10 @@ export const CONTADORES_INICIALES = {
   canjes: 0,
   pociones: 0,
   muertes: 0,
+  victorias: 0,
+  bitacoras: 0,
+  jefes: 0,
+  enfoques: 0,
 };
 
 // Recompensas que trae la tienda desde el inicio. El usuario agrega las suyas
@@ -125,6 +152,9 @@ export function personajeInicial(ahora = new Date()) {
     logros: {}, // id → fecha ISO en que se desbloqueó
     tienda: RECOMPENSAS_TIENDA_INICIALES.map((r) => ({ ...r })),
     canjes: [], // [{ id, nombre, costo, fecha }] (últimos 50)
+    // Jefe semanal (ver jefe.js): el de esta semana y cómo terminó el anterior
+    jefe: null,
+    jefeAnterior: null,
     historial: [], // [{ id, fecha, texto, xp, oro, hp }] (últimos 60)
   };
 }
@@ -193,6 +223,39 @@ function aplicarXp(p, delta, efecto) {
   return { ...p, nivel, xp, hp };
 }
 
+/**
+ * La XP ganada le pega al jefe de la semana. Si lo vence: premio extra.
+ * `efecto.jefe` = { nombre, dano, hp, hpMax, vencido }.
+ */
+function golpearJefe(p, clave, dano, efecto, ahora) {
+  if (dano <= 0) return p;
+  let r = conJefeDeLaSemana(p, ahora);
+  const jefe = r.jefe;
+  if (jefe.vencidoEn) return r;
+  const golpe = Math.min(dano, jefe.hp);
+  const hp = jefe.hp - golpe;
+  const vencido = hp <= 0;
+  r = {
+    ...r,
+    jefe: {
+      ...jefe,
+      hp,
+      golpes: { ...jefe.golpes, [clave]: golpe },
+      vencidoEn: vencido ? ahora.toISOString() : null,
+    },
+  };
+  efecto.jefe = { nombre: jefe.nombre, dano: golpe, hp, hpMax: jefe.hpMax, vencido };
+  if (vencido) {
+    r = aplicarXp(r, PREMIO_JEFE.xp, efecto);
+    r.oro += PREMIO_JEFE.oro;
+    efecto.xp += PREMIO_JEFE.xp;
+    efecto.oro += PREMIO_JEFE.oro;
+    r.contadores = { ...r.contadores, jefes: (r.contadores.jefes ?? 0) + 1 };
+    r.historial = anotar(r, `Venciste a ${jefe.nombre}`, PREMIO_JEFE, ahora);
+  }
+  return r;
+}
+
 // Racha global: cuenta días distintos con algo cumplido.
 function actualizarRacha(p, fecha) {
   if (p.ultimoDiaActivo === fecha) return p;
@@ -237,6 +300,17 @@ export function otorgar(p, clave, accion, ahora = new Date()) {
   const base = RECOMPENSAS[accion.tipo];
   if (!base) return { personaje: p, efecto };
 
+  // Tope diario de la familia (la fecha es lo último de la clave)
+  const familia = clave.split(":")[0];
+  const tope = TOPE_DIARIO[familia];
+  if (tope !== undefined) {
+    const fecha = clave.slice(clave.lastIndexOf(":") + 1);
+    if (premiosDelDia(p, familia, fecha) >= tope) {
+      efecto.tope = `Llegaste al tope de ${tope} ${NOMBRE_TOPE[familia]} con premio por hoy`;
+      return { personaje: p, efecto };
+    }
+  }
+
   const mult = bonoRacha(accion.racha ?? 0);
   const xp = Math.round(base.xp * mult);
   const oro = Math.round(base.oro * mult);
@@ -257,6 +331,7 @@ export function otorgar(p, clave, accion, ahora = new Date()) {
   }
   r = actualizarRacha(r, fechaLocal(ahora));
   r.historial = anotar(r, accion.texto, { xp, oro }, ahora);
+  r = golpearJefe(r, clave, xp, efecto, ahora);
   r = conLogros(r, efecto, ahora);
   return { personaje: r, efecto };
 }
@@ -290,6 +365,16 @@ export function revertir(p, clave, texto, ahora = new Date()) {
     { xp: -dado.xp, oro: -oroQuitado },
     ahora,
   );
+  // El jefe recupera lo que le quitó esa acción (si sigue en pie y es de
+  // esta semana; un jefe vencido se queda vencido)
+  const jefe = r.jefe;
+  const golpe = jefe?.golpes?.[clave];
+  if (golpe && !jefe.vencidoEn && jefe.semana === inicioSemana(ahora)) {
+    const golpes = { ...jefe.golpes };
+    delete golpes[clave];
+    r.jefe = { ...jefe, hp: Math.min(jefe.hpMax, jefe.hp + golpe), golpes };
+    efecto.jefe = { nombre: jefe.nombre, dano: -golpe, hp: r.jefe.hp, hpMax: jefe.hpMax, vencido: false };
+  }
   return { personaje: r, efecto };
 }
 
@@ -327,13 +412,23 @@ export function danar(p, cantidad, texto, ahora = new Date()) {
 }
 
 /**
- * Hábitos diarios que no se cumplieron en `fecha`. Solo cuentan los activos
- * con meta de 7 días por semana (los de "3 veces por semana" no castigan un
- * día suelto) y que ya existían ese día.
+ * ¿El hábito "tocaba" ese día, de modo que no hacerlo cuenta como fallo?
+ * - Con días fijos (ej: lunes, miércoles y viernes): solo esos días.
+ * - Sin días fijos: solo los diarios (meta de 7). Los de "3 veces por
+ *   semana" no castigan un día suelto.
+ */
+export function tocaElDia(h, fecha) {
+  if (h.estado !== "activo") return false;
+  if (h.diasProgramados?.length) return h.diasProgramados.includes(diaSemana(fecha));
+  return (h.metaSemanal ?? 7) >= 7;
+}
+
+/**
+ * Hábitos que tocaban en `fecha`, no se cumplieron y ya existían ese día.
  */
 export function habitosFallados(habitos, fecha) {
   return habitos.filter((h) => {
-    if (h.estado !== "activo" || (h.metaSemanal ?? 7) < 7) return false;
+    if (!tocaElDia(h, fecha)) return false;
     if (h.dias?.[fecha]) return false;
     // El id empieza con el momento en que se creó (Date.now())
     const creado = Number(String(h.id).split("-")[0]);
@@ -389,9 +484,7 @@ export function cerrarDias(p, habitos, extra = {}, ahora = new Date()) {
       efecto.murio = efecto.murio || res.efecto.murio;
       efecto.logros.push(...res.efecto.logros);
     }
-    const diarios = habitos.filter(
-      (h) => h.estado === "activo" && (h.metaSemanal ?? 7) >= 7,
-    );
+    const diarios = habitos.filter((h) => tocaElDia(h, fecha));
     const perfecto =
       diarios.length > 0 &&
       fallados.length === 0 &&

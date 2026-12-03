@@ -11,8 +11,10 @@ const AVATAR = require("../../../assets/images/cuy/boxeando.jpg");
 /**
  * Resumen del personaje para la pantalla Hoy: nivel, vida, XP y oro.
  * Un toque abre la pantalla completa (tienda, logros, historial).
+ * `pie` (opcional) va dentro de la misma tarjeta, debajo (ej: el progreso
+ * del día en Hoy): así nivel y avance del día se leen de un vistazo.
  */
-export function TarjetaPersonaje({ personaje }) {
+export function TarjetaPersonaje({ personaje, pie }) {
   const router = useRouter();
   if (!personaje) return null;
   const { nivel, xp, hp, hpMax, oro, racha } = personaje;
@@ -65,6 +67,7 @@ export function TarjetaPersonaje({ personaje }) {
           Vida baja: cumple tus hábitos de hoy o compra una poción en la tienda.
         </Text>
       ) : null}
+      {pie ? <View style={styles.pie}>{pie}</View> : null}
     </TouchableOpacity>
   );
 }
@@ -108,4 +111,10 @@ const styles = StyleSheet.create({
   oro: { flexDirection: "row", alignItems: "center", gap: 3 },
   oroTexto: { color: COLORES_JUEGO.oro, fontWeight: "700", fontSize: 13 },
   aviso: { color: COLORES_JUEGO.hp, fontSize: 12, marginTop: 8 },
+  pie: {
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
 });

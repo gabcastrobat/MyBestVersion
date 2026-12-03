@@ -9,12 +9,16 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Avatar } from "../src/components/Avatar";
 import { Boton } from "../src/components/Boton";
 import { EstadoVacio } from "../src/components/EstadoVacio";
 import { FilaMarcable } from "../src/components/FilaMarcable";
+import { TarjetaJefe } from "../src/components/juego/TarjetaJefe";
 import { TarjetaPersonaje } from "../src/components/juego/TarjetaPersonaje";
 import { TarjetaHabito } from "../src/components/TarjetaHabito";
 import { colors } from "../src/constants/colors.js";
+import { espacio, radio, tipo } from "../src/constants/tema";
 import { useComida } from "../src/hooks/useComida";
 import { useGastos } from "../src/hooks/useGastos";
 import { usePersonaje } from "../src/hooks/usePersonaje";
@@ -72,8 +76,28 @@ const COLOR_PRIORIDAD = {
 };
 const ORDEN_PRIORIDAD = { Alta: 0, Media: 1, Baja: 2 };
 
+// Momentos del día para agrupar los hábitos por su hora
+const MOMENTOS = [
+  { id: "manana", titulo: "Mañana", icono: "partly-sunny-outline", hasta: 12 * 60 },
+  { id: "tarde", titulo: "Tarde", icono: "sunny-outline", hasta: 18 * 60 },
+  { id: "noche", titulo: "Noche", icono: "moon-outline", hasta: 24 * 60 },
+  { id: "libre", titulo: "Cuando puedas", icono: "time-outline", hasta: Infinity },
+];
+
+function momentoDe(habito) {
+  const min = minutosDelDia(habito.hora); // sin hora → después de medianoche
+  return MOMENTOS.find((m) => min < m.hasta).id;
+}
+
+// Lo pendiente arriba; lo hecho baja (sigue visible para poder deshacer)
+const pendientesPrimero = (lista) => [
+  ...lista.filter((i) => !i.completada),
+  ...lista.filter((i) => i.completada),
+];
+
 export default function HoyScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   // Los hooks recargan al ganar foco y aplican el reset diario
   const { tareas, toggle: toggleTarea } = useTareas();
   const { perfil } = usePerfil();
@@ -82,7 +106,9 @@ export default function HoyScreen() {
   // usePersonaje también hace el cierre del día (quita vida por hábitos
   // diarios que no se cumplieron ayer) al abrir la app
   const { personaje } = usePersonaje();
-  const { comida, totales: comidaHoy } = useComida({ reloj: false });
+  const { comida, dia: diaComida, totales: comidaHoy } = useComida({
+    reloj: false,
+  });
 
   // Marcar una tarea: vibración suave solo al completar.
   // (Los hábitos se marcan dentro de TarjetaHabito, que ya vibra por su cuenta.)
@@ -92,33 +118,29 @@ export default function HoyScreen() {
     toggleTarea(tarea.id);
   }
 
-  // Hábitos que tocan hoy (activos, ancla o no), por hora. Cuenta como hecho si
-  // está marcado "completo" o "minimo". Mientras el plan carga, no hay ninguno.
+  // Hábitos que tocan hoy, por hora. Cuenta como hecho si está marcado
+  // "completo" o "minimo". Mientras el plan carga, no hay ninguno.
   const hoyStr = fechaHoy();
   const habitos = (plan ? habitosDeHoy(plan) : [])
     .sort((a, b) => minutosDelDia(a.hora) - minutosDelDia(b.hora))
-    .map((h) => ({ ...h, tipo: "habito", completada: !!h.dias[hoyStr] }));
+    .map((h) => ({ ...h, completada: !!h.dias[hoyStr] }));
+  const tareasOrdenadas = [...tareas].sort(
+    (a, b) =>
+      (ORDEN_PRIORIDAD[a.prioridad] ?? 3) - (ORDEN_PRIORIDAD[b.prioridad] ?? 3),
+  );
 
-  // Lista única de "lo de hoy": hábitos por hora y tareas por prioridad.
-  // Lo pendiente va arriba; lo hecho baja (sigue visible para poder deshacer).
-  const items = [
-    ...habitos,
-    ...[...tareas]
-      .sort(
-        (a, b) =>
-          (ORDEN_PRIORIDAD[a.prioridad] ?? 3) -
-          (ORDEN_PRIORIDAD[b.prioridad] ?? 3),
-      )
-      .map((t) => ({ ...t, tipo: "tarea" })),
-  ];
-  const lista = [
-    ...items.filter((i) => !i.completada),
-    ...items.filter((i) => i.completada),
-  ];
+  // Hábitos por momento del día (solo los momentos que tienen algo)
+  const grupos = MOMENTOS.map((m) => ({
+    ...m,
+    items: pendientesPrimero(habitos.filter((h) => momentoDe(h) === m.id)),
+  })).filter((g) => g.items.length > 0);
 
-  const hechos = items.length - items.filter((i) => !i.completada).length;
-  const progreso = items.length > 0 ? hechos / items.length : 0;
-  const cuy = mensajeCuy(progreso, items.length);
+  const total = habitos.length + tareas.length;
+  const hechos =
+    habitos.filter((h) => h.completada).length +
+    tareas.filter((t) => t.completada).length;
+  const progreso = total > 0 ? hechos / total : 0;
+  const cuy = mensajeCuy(progreso, total);
 
   const hoyDateStr = new Date().toDateString();
   const gastoHoy = gastos
@@ -128,69 +150,101 @@ export default function HoyScreen() {
   const hora = new Date().getHours();
   const saludo =
     hora < 12 ? "Buenos días" : hora < 18 ? "Buenas tardes" : "Buenas noches";
-  // Primer nombre del perfil. Sin perfil todavía: saludo genérico e icono.
+  // Primer nombre del perfil. Sin perfil todavía: saludo genérico.
   const nombre = perfil.nombre?.trim().split(" ")[0] ?? "";
-  const inicial = nombre.charAt(0).toUpperCase();
+
+  const progresoDia = (
+    <View>
+      <View style={styles.cuyRow}>
+        <Image source={cuy.img} style={styles.cuyImg} contentFit="cover" />
+        <View style={styles.cuyInfo}>
+          <Text style={styles.cuyTitulo}>{cuy.titulo}</Text>
+          <Text style={styles.cuyTexto}>{cuy.texto}</Text>
+        </View>
+        <Text style={styles.progresoPct}>{Math.round(progreso * 100)}%</Text>
+      </View>
+      <View
+        style={styles.progresoBar}
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityLabel={`Progreso del día: ${hechos} de ${total}`}
+        accessibilityValue={{ min: 0, max: 100, now: Math.round(progreso * 100) }}
+      >
+        <View style={[styles.progresoFill, { width: `${progreso * 100}%` }]} />
+      </View>
+      <Text style={styles.progresoSub}>
+        {hechos} de {total} hech{total === 1 ? "a" : "as"} hoy
+      </Text>
+    </View>
+  );
+
+  const kcalMeta = comida?.metas.calorias ?? 0;
+  const aguaMeta = comida?.metas.aguaMl ?? 0;
 
   return (
     <ScrollView
       style={styles.container}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + espacio.md }]}
       showsVerticalScrollIndicator={false}
     >
-      {/* Header */}
+      {/* Header (la pestaña Hoy no lleva barra de título: el saludo manda) */}
       <View style={styles.header}>
-        <View>
+        <View style={styles.headerTexto}>
           <Text style={styles.saludo}>{saludo}</Text>
-          <Text style={styles.nombre}>{nombre || "¡Hola!"} 👋</Text>
+          <Text style={styles.nombre} numberOfLines={1}>
+            {nombre || "¡Hola!"} 👋
+          </Text>
         </View>
         <TouchableOpacity
-          style={styles.avatar}
           onPress={() => router.push("/perfil")}
           accessibilityRole="button"
           accessibilityLabel="Abrir perfil"
         >
-          {inicial ? (
-            <Text style={styles.avatarText}>{inicial}</Text>
-          ) : (
-            <Ionicons name="person-outline" size={20} color={colors.text} />
-          )}
+          <Avatar foto={perfil.foto} nombre={nombre} tamano={44} />
         </TouchableOpacity>
       </View>
 
-      {/* Nivel, vida, XP y oro (gamificación estilo Habitica) */}
-      <TarjetaPersonaje personaje={personaje} />
+      {/* Nivel, vida, XP y oro + progreso del día, en una sola tarjeta */}
+      {personaje ? (
+        <TarjetaPersonaje personaje={personaje} pie={progresoDia} />
+      ) : (
+        <View style={styles.tarjeta}>{progresoDia}</View>
+      )}
 
-      {/* Progreso del día + cuy, en una sola tarjeta */}
-      <View style={styles.progresoCard}>
-        <View style={styles.cuyRow}>
-          <Image source={cuy.img} style={styles.cuyImg} contentFit="cover" />
-          <View style={styles.cuyInfo}>
-            <Text style={styles.cuyTitulo}>{cuy.titulo}</Text>
-            <Text style={styles.cuyTexto}>{cuy.texto}</Text>
-          </View>
-        </View>
-        <View style={styles.progresoHeader}>
-          <Text style={styles.progresoSub}>
-            {hechos} de {items.length} hechas
-          </Text>
-          <Text style={styles.progresoPct}>{Math.round(progreso * 100)}%</Text>
-        </View>
-        <View
-          style={styles.progresoBar}
-          accessible
-          accessibilityRole="progressbar"
-          accessibilityLabel="Progreso del día"
-          accessibilityValue={{ min: 0, max: 100, now: Math.round(progreso * 100) }}
-        >
-          <View
-            style={[styles.progresoFill, { width: `${progreso * 100}%` }]}
-          />
-        </View>
+      {/* Jefe de la semana: la XP de hoy le pega */}
+      <TarjetaJefe personaje={personaje} compacta onPress={() => router.push("/personaje")} />
+
+      {/* Mini widgets: comida, agua y gasto de hoy */}
+      <View style={styles.widgets}>
+        <Widget
+          icono="restaurant-outline"
+          color={colors.warning}
+          valor={Math.round(comidaHoy.calorias).toLocaleString("es-CO")}
+          meta={kcalMeta ? `/ ${kcalMeta.toLocaleString("es-CO")}` : null}
+          etiqueta="kcal"
+          avance={kcalMeta ? comidaHoy.calorias / kcalMeta : null}
+          onPress={() => router.push("/comida")}
+        />
+        <Widget
+          icono="water-outline"
+          color={colors.info}
+          valor={((diaComida.aguaMl ?? 0) / 1000).toLocaleString("es-CO", {
+            maximumFractionDigits: 1,
+          })}
+          meta={aguaMeta ? `/ ${(aguaMeta / 1000).toLocaleString("es-CO", { maximumFractionDigits: 1 })}` : null}
+          etiqueta="litros"
+          avance={aguaMeta ? (diaComida.aguaMl ?? 0) / aguaMeta : null}
+          onPress={() => router.push("/comida")}
+        />
+        <Widget
+          icono="wallet-outline"
+          color={colors.success}
+          valor={`$${gastoHoy.toLocaleString("es-CO")}`}
+          etiqueta="gastado"
+          onPress={() => router.push("/gastos")}
+        />
       </View>
 
-      {/* Lista unificada de lo de hoy */}
-      <Text style={styles.seccionTitulo}>Para hoy</Text>
       {errorPlan && (
         <TouchableOpacity
           style={styles.avisoError}
@@ -204,7 +258,8 @@ export default function HoyScreen() {
           </Text>
         </TouchableOpacity>
       )}
-      {lista.length === 0 ? (
+
+      {total === 0 ? (
         <View>
           <EstadoVacio
             icono="sunny-outline"
@@ -212,157 +267,159 @@ export default function HoyScreen() {
             subtitulo="Agrega un hábito o una tarea para empezar"
           />
           <View style={styles.vacioBotones}>
-            <Boton
-              titulo="Nuevo hábito"
-              onPress={() => router.push("/rutinas")}
-            />
-            <Boton
-              titulo="Nueva tarea"
-              onPress={() => router.push("/tareas")}
-            />
+            <Boton titulo="Nuevo hábito" onPress={() => router.push("/rutinas")} />
+            <Boton titulo="Nueva tarea" onPress={() => router.push("/tareas")} />
           </View>
         </View>
       ) : (
-        lista.map((i) => {
-          if (i.tipo === "habito") {
-            return (
-              <TarjetaHabito
-                key={`habito-${i.id}`}
-                habito={i}
-                onMarcar={(tipo) => marcarHabito(i.id, tipo)}
+        <>
+          {/* Hábitos por momento del día */}
+          {grupos.map((g) => (
+            <View key={g.id}>
+              <Seccion
+                icono={g.icono}
+                titulo={g.titulo}
+                hechos={g.items.filter((i) => i.completada).length}
+                total={g.items.length}
               />
-            );
-          }
-          const colorPrioridad = COLOR_PRIORIDAD[i.prioridad];
-          return (
+              {g.items.map((h) => (
+                <TarjetaHabito
+                  key={h.id}
+                  habito={h}
+                  onMarcar={(t) => marcarHabito(h.id, t)}
+                />
+              ))}
+            </View>
+          ))}
+
+          {/* Tareas por prioridad */}
+          {tareas.length > 0 && (
+            <Seccion
+              icono="checkmark-circle-outline"
+              titulo="Tareas"
+              hechos={tareas.filter((t) => t.completada).length}
+              total={tareas.length}
+              onPress={() => router.push("/tareas")}
+            />
+          )}
+          {pendientesPrimero(tareasOrdenadas).map((t) => (
             <FilaMarcable
-              key={`${i.tipo}-${i.id}`}
-              completada={i.completada}
-              onPress={() => marcarTarea(i)}
-              etiqueta={`Tarea ${i.nombre}, prioridad ${i.prioridad}`}
+              key={t.id}
+              completada={t.completada}
+              onPress={() => marcarTarea(t)}
+              etiqueta={`Tarea ${t.nombre}, prioridad ${t.prioridad}`}
               style={styles.fila}
               izquierda={
-                <View style={[styles.check, i.completada && styles.checkDone]}>
-                  {i.completada && (
-                    <Ionicons
-                      name="checkmark"
-                      size={14}
-                      color={colors.onPrimary}
-                    />
+                <View style={[styles.check, t.completada && styles.checkDone]}>
+                  {t.completada && (
+                    <Ionicons name="checkmark" size={14} color={colors.onPrimary} />
                   )}
                 </View>
               }
             >
-              <Text
-                style={[styles.filaNombre, i.completada && styles.completada]}
-              >
-                {i.nombre}
+              <Text style={[styles.filaNombre, t.completada && styles.completada]}>
+                {t.nombre}
               </Text>
-              <View style={styles.metaRow}>
-                <Ionicons
-                  name="checkmark-circle-outline"
-                  size={12}
-                  color={colors.textSecondary}
-                />
-                <Text style={styles.meta}>Tarea</Text>
-                <Text style={[styles.meta, { color: colorPrioridad }]}>
-                  · {i.prioridad}
-                </Text>
-              </View>
+              <Text style={[styles.meta, { color: COLOR_PRIORIDAD[t.prioridad] }]}>
+                Prioridad {t.prioridad?.toLowerCase()}
+              </Text>
             </FilaMarcable>
-          );
-        })
+          ))}
+        </>
       )}
-
-      {/* Calorías de hoy: fila compacta, lleva a Comida */}
-      <TouchableOpacity
-        style={styles.gastoRow}
-        onPress={() => router.push("/comida")}
-        activeOpacity={0.7}
-        accessibilityRole="button"
-        accessibilityLabel={`Comido hoy: ${Math.round(comidaHoy.calorias)} de ${comida?.metas.calorias ?? 0} kilocalorías. Abrir comida`}
-      >
-        <Ionicons name="restaurant-outline" size={20} color={colors.textSecondary} />
-        <Text style={styles.gastoLabel}>Comido hoy</Text>
-        <Text style={styles.gastoMonto}>
-          {Math.round(comidaHoy.calorias)}
-          <Text style={styles.kcalMeta}> / {comida?.metas.calorias ?? "—"} kcal</Text>
-        </Text>
-        <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-      </TouchableOpacity>
-
-      {/* Gasto de hoy: fila compacta, lleva a Gastos */}
-      <TouchableOpacity
-        style={styles.gastoRow}
-        onPress={() => router.push("/gastos")}
-        activeOpacity={0.7}
-        accessibilityRole="button"
-        accessibilityLabel={`Gastado hoy: ${gastoHoy.toLocaleString("es-CO")} pesos. Abrir gastos`}
-      >
-        <Ionicons name="wallet-outline" size={20} color={colors.textSecondary} />
-        <Text style={styles.gastoLabel}>Gastado hoy</Text>
-        <Text style={styles.gastoMonto}>
-          ${gastoHoy.toLocaleString("es-CO")}
-        </Text>
-        <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-      </TouchableOpacity>
     </ScrollView>
+  );
+}
+
+// Título de un grupo ("Mañana 2/3"). Con onPress, lleva a la pantalla.
+function Seccion({ icono, titulo, hechos, total, onPress }) {
+  const contenido = (
+    <>
+      <Ionicons name={icono} size={16} color={colors.textSecondary} />
+      <Text style={styles.seccionTitulo}>{titulo}</Text>
+      <Text style={styles.seccionCuenta}>
+        {hechos}/{total}
+      </Text>
+      {onPress ? (
+        <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+      ) : null}
+    </>
+  );
+  if (!onPress) return <View style={styles.seccion}>{contenido}</View>;
+  return (
+    <TouchableOpacity
+      style={styles.seccion}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${titulo}, ${hechos} de ${total}. Abrir`}
+    >
+      {contenido}
+    </TouchableOpacity>
+  );
+}
+
+// Tarjeta chica con un número del día y, si hay meta, una barrita de avance
+function Widget({ icono, color, valor, meta, etiqueta, avance, onPress }) {
+  const pct = avance == null ? null : Math.min(Math.max(avance, 0), 1);
+  return (
+    <TouchableOpacity
+      style={styles.widget}
+      onPress={onPress}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={`${valor} ${meta ?? ""} ${etiqueta}`}
+    >
+      <Ionicons name={icono} size={18} color={color} />
+      <Text style={styles.widgetValor} numberOfLines={1} adjustsFontSizeToFit>
+        {valor}
+        {meta ? <Text style={styles.widgetMeta}> {meta}</Text> : null}
+      </Text>
+      <Text style={styles.widgetEtiqueta}>{etiqueta}</Text>
+      {pct != null ? (
+        <View style={styles.widgetBarra}>
+          <View
+            style={[
+              styles.widgetRelleno,
+              { width: `${pct * 100}%`, backgroundColor: color },
+            ]}
+          />
+        </View>
+      ) : null}
+    </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 16, paddingBottom: 40 },
+  content: { padding: espacio.lg, paddingBottom: 40 },
 
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 20,
-    marginTop: 8,
+    marginBottom: espacio.lg,
+    gap: espacio.md,
   },
-  saludo: { fontSize: 14, color: colors.textSecondary },
-  nombre: { fontSize: 26, fontWeight: "700", color: colors.text },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.card,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  avatarText: { fontSize: 18, fontWeight: "600", color: colors.text },
+  headerTexto: { flex: 1 },
+  saludo: { ...tipo.cuerpo, color: colors.textSecondary },
+  nombre: { ...tipo.grande, color: colors.text },
 
-  progresoCard: {
+  tarjeta: {
     backgroundColor: colors.card,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 24,
+    borderRadius: radio.tarjeta + 2,
+    padding: 14,
+    marginBottom: espacio.lg,
   },
   cuyRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    marginBottom: 14,
+    gap: espacio.md,
+    marginBottom: 10,
   },
-  cuyImg: { width: 56, height: 56, borderRadius: 12 },
+  cuyImg: { width: 40, height: 40, borderRadius: 10 },
   cuyInfo: { flex: 1 },
-  cuyTitulo: { fontSize: 15, fontWeight: "700", color: colors.text },
-  cuyTexto: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    lineHeight: 18,
-    marginTop: 2,
-  },
-  progresoHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  progresoSub: { fontSize: 13, color: colors.textSecondary },
+  cuyTitulo: { ...tipo.subtitulo, fontSize: 14, color: colors.text },
+  cuyTexto: { ...tipo.pie, color: colors.textSecondary, lineHeight: 16 },
   progresoPct: { fontSize: 20, fontWeight: "700", color: colors.success },
   progresoBar: {
     height: 6,
@@ -375,27 +432,54 @@ const styles = StyleSheet.create({
     backgroundColor: colors.success,
     borderRadius: 3,
   },
+  progresoSub: { ...tipo.pie, color: colors.textSecondary, marginTop: 6 },
 
-  seccionTitulo: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: colors.text,
-    marginBottom: 12,
+  widgets: { flexDirection: "row", gap: 10, marginBottom: espacio.md },
+  widget: {
+    flex: 1,
+    backgroundColor: colors.card,
+    borderRadius: radio.tarjeta,
+    padding: espacio.md,
+    gap: 2,
+    minHeight: 92,
   },
-  vacioBotones: { marginTop: 24 },
+  widgetValor: { fontSize: 17, fontWeight: "700", color: colors.text, marginTop: 6 },
+  widgetMeta: { fontSize: 11, fontWeight: "400", color: colors.textSecondary },
+  widgetEtiqueta: { ...tipo.pie, fontSize: 11, color: colors.textSecondary },
+  widgetBarra: {
+    height: 3,
+    backgroundColor: colors.input,
+    borderRadius: 2,
+    overflow: "hidden",
+    marginTop: 6,
+  },
+  widgetRelleno: { height: "100%", borderRadius: 2 },
+
+  seccion: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: espacio.lg,
+    marginBottom: espacio.sm,
+    minHeight: 28,
+  },
+  seccionTitulo: { ...tipo.subtitulo, color: colors.text, flex: 1 },
+  seccionCuenta: { ...tipo.pie, color: colors.textSecondary },
+
+  vacioBotones: { marginTop: espacio.xl },
   avisoError: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     backgroundColor: colors.danger + "22",
-    borderRadius: 12,
-    padding: 12,
+    borderRadius: radio.tarjeta - 2,
+    padding: espacio.md,
     minHeight: 48,
-    marginBottom: 10,
+    marginTop: espacio.sm,
   },
   avisoErrorTexto: { color: colors.text, fontSize: 13, flex: 1 },
 
-  fila: { padding: 14, gap: 12 },
+  fila: { padding: 14, gap: espacio.md },
   check: {
     width: 24,
     height: 24,
@@ -408,25 +492,5 @@ const styles = StyleSheet.create({
   checkDone: { backgroundColor: colors.success, borderColor: colors.success },
   filaNombre: { color: colors.text, fontSize: 15, fontWeight: "500" },
   completada: { textDecorationLine: "line-through", color: colors.textMuted },
-  metaRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginTop: 3,
-  },
-  meta: { fontSize: 12, color: colors.textSecondary },
-
-  gastoRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: colors.card,
-    borderRadius: 14,
-    padding: 14,
-    marginTop: 14,
-    minHeight: 52,
-  },
-  gastoLabel: { flex: 1, fontSize: 14, color: colors.textSecondary },
-  gastoMonto: { fontSize: 16, fontWeight: "700", color: colors.text },
-  kcalMeta: { fontSize: 12, fontWeight: "400", color: colors.textSecondary },
+  meta: { ...tipo.pie, color: colors.textSecondary, marginTop: 3 },
 });

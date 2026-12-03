@@ -1,7 +1,8 @@
 // Igual que AsyncStorage, pero además sincroniza con la nube (ver sync/almacen.js)
 import AsyncStorage from "../sync/almacen";
 import { crearCola } from "../utils/cola";
-import { hoy } from "../utils/fechas";
+import { fechaLocal, hoy } from "../utils/fechas";
+import { premiar, quitarPremio } from "./personaje";
 
 // Todas las escrituras pasan por la misma cola (ver utils/cola.js)
 const enSerie = crearCola();
@@ -55,8 +56,21 @@ export const saveBitacora = enSerie(async (datos) => {
   };
   const actualizadas = ordenar([...lista, nueva]);
   await AsyncStorage.setItem(KEY, JSON.stringify(actualizadas));
+
+  // Juego: escribir en la bitácora da XP una vez al día (TOPE_DIARIO)
+  await premiar(clavePremio(nueva), {
+    tipo: "bitacora",
+    texto: "Escribiste en tu bitácora",
+    contador: "bitacoras",
+  });
   return actualizadas;
 });
+
+// La fecha de la clave es el día en que se ESCRIBIÓ (no el día al que
+// pertenece la entrada): así no se cobra varias veces escribiendo días viejos.
+function clavePremio(entrada) {
+  return `bitacora:${entrada.id}:${fechaLocal(new Date(entrada.creadaEn))}`;
+}
 
 export const updateBitacora = enSerie(async (id, datos) => {
   const lista = await getBitacoras();
@@ -74,7 +88,10 @@ export const updateBitacora = enSerie(async (id, datos) => {
 
 export const deleteBitacora = enSerie(async (id) => {
   const lista = await getBitacoras();
+  const borrada = lista.find((b) => b.id === id);
   const filtradas = lista.filter((b) => b.id !== id);
   await AsyncStorage.setItem(KEY, JSON.stringify(filtradas));
+  // Si esa entrada fue la que dio el premio del día, se devuelve
+  if (borrada) await quitarPremio(clavePremio(borrada), "Entrada de bitácora");
   return filtradas;
 });

@@ -134,6 +134,47 @@ export const LOGROS = [
     oro: 40,
     cumple: (p) => p.contadores.ayunos >= 10,
   },
+  // Mente
+  {
+    id: "bitacoras_7",
+    nombre: "Cronista",
+    desc: "Escribe 7 días en tu bitácora",
+    icono: "book-outline",
+    oro: 15,
+    cumple: (p) => (p.contadores.bitacoras ?? 0) >= 7,
+  },
+  {
+    id: "victorias_10",
+    nombre: "Resolutivo",
+    desc: "Tacha 10 victorias rápidas",
+    icono: "flash-outline",
+    oro: 15,
+    cumple: (p) => (p.contadores.victorias ?? 0) >= 10,
+  },
+  {
+    id: "jefes_1",
+    nombre: "Cazajefes",
+    desc: "Vence a tu primer jefe semanal",
+    icono: "skull-outline",
+    oro: 10,
+    cumple: (p) => (p.contadores.jefes ?? 0) >= 1,
+  },
+  {
+    id: "jefes_4",
+    nombre: "Un mes invicto",
+    desc: "Vence 4 jefes semanales",
+    icono: "shield-checkmark-outline",
+    oro: 30,
+    cumple: (p) => (p.contadores.jefes ?? 0) >= 4,
+  },
+  {
+    id: "enfoques_10",
+    nombre: "Modo monje",
+    desc: "Completa 10 sesiones de enfoque",
+    icono: "flame-outline",
+    oro: 15,
+    cumple: (p) => (p.contadores.enfoques ?? 0) >= 10,
+  },
   // Tienda y vida
   {
     id: "primer_canje",

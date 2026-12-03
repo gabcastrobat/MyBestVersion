@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   Alert,
   FlatList,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -21,10 +22,12 @@ import { TarjetaHabito } from "../src/components/TarjetaHabito";
 import { colors } from "../src/constants/colors.js";
 import { AREAS, CATEGORIAS, MAX_ANCLAS } from "../src/constants/planMejora";
 import { usePlan } from "../src/hooks/usePlan";
+import { DIAS_SEMANA } from "../src/storage/alarmas";
 import {
   anclasActivas,
   habitosAutomaticos,
   habitosDeHoy,
+  habitosDeOtroDia,
   historialPorDia,
 } from "../src/storage/plan";
 import { hoy } from "../src/utils/fechas";
@@ -53,6 +56,9 @@ export default function HabitosScreen() {
   const [modal, setModal] = useState(null);
   const [habitoMenu, setHabitoMenu] = useState(null); // hábito con el menú ⋯ abierto
   const [historialVisible, setHistorialVisible] = useState(false);
+  // Secciones plegables (cerradas de entrada para que lo de hoy mande)
+  const [otrosAbierto, setOtrosAbierto] = useState(false);
+  const [colaAbierta, setColaAbierta] = useState(false);
 
   // Campos del formulario (los comparten los tres modales)
   const [nombre, setNombre] = useState("");
@@ -60,6 +66,7 @@ export default function HabitosScreen() {
   const [hora, setHora] = useState(null); // Date | null (null = sin recordatorio)
   const [minimo, setMinimo] = useState("");
   const [metaSemanal, setMetaSemanal] = useState(7);
+  const [diasFijos, setDiasFijos] = useState([]); // [] = sin días fijos
   const [area, setArea] = useState("Cuerpo");
   const [showPicker, setShowPicker] = useState(false);
   const [error, setError] = useState("");
@@ -80,6 +87,9 @@ export default function HabitosScreen() {
   const delDia = habitosDeHoy(plan).sort(
     (a, b) => minutosDelDia(a.hora) - minutosDelDia(b.hora),
   );
+  const otroDia = habitosDeOtroDia(plan).sort(
+    (a, b) => minutosDelDia(a.hora) - minutosDelDia(b.hora),
+  );
   const automaticos = habitosAutomaticos(plan);
   const anclas = anclasActivas(plan);
   const cupoLibre = anclas.length < MAX_ANCLAS;
@@ -92,6 +102,7 @@ export default function HabitosScreen() {
     setHora(null);
     setMinimo("");
     setMetaSemanal(7);
+    setDiasFijos([]);
     setArea("Cuerpo");
     setShowPicker(false);
     setError("");
@@ -109,6 +120,7 @@ export default function HabitosScreen() {
     setHora(h.hora ? horaADate(h.hora) : null);
     setMinimo(h.minimo ?? "");
     setMetaSemanal(h.metaSemanal);
+    setDiasFijos(h.diasProgramados ?? []);
     setModal({ tipo: "habito", editandoId: h.id });
   }
 
@@ -130,11 +142,16 @@ export default function HabitosScreen() {
           hora: hora ? formatHora(hora) : null,
           minimo,
           metaSemanal,
+          diasProgramados: diasFijos,
         };
         if (modal.editandoId) await p.actualizarHabito(modal.editandoId, datos);
         else await p.crearHabito(datos);
       } else if (modal.tipo === "promover") {
-        await p.promover(modal.meta.id, { minimo, metaSemanal });
+        await p.promover(modal.meta.id, {
+          minimo,
+          metaSemanal,
+          diasProgramados: diasFijos,
+        });
       } else {
         if (!nombre.trim()) {
           setError("Escribe la meta");
@@ -151,7 +168,7 @@ export default function HabitosScreen() {
   function explicarReglas() {
     Alert.alert(
       "Cómo funcionan los hábitos",
-      "• Un hábito puede tener hora (con recordatorio diario), una versión mínima y una meta de días por semana.\n" +
+      "• Un hábito puede tener hora (con recordatorio), una versión mínima y días fijos (ej: L, X y V) o una meta de veces por semana.\n" +
         `• Los hábitos ancla son tus ${MAX_ANCLAS} más importantes: máximo ${MAX_ANCLAS} a la vez, para enfocarte en pocos.\n` +
         "• La versión mínima es para los días malos: hacerla también cuenta.\n" +
         "• Cuando un ancla ya te sale sola, márcala como automática (⋯) y se libera el cupo.\n" +
@@ -160,14 +177,21 @@ export default function HabitosScreen() {
   }
 
   // Acciones del menú ⋯ de un hábito. Cada una cierra el menú primero.
-  async function ejecutarMenu(accion) {
+  // En iOS un modal (o alerta) no se abre mientras otro se está cerrando:
+  // se espera a que termine la animación de cierre de la hoja.
+  function ejecutarMenu(accion) {
     const h = habitoMenu;
     setHabitoMenu(null);
-    try {
-      await accion(h);
-    } catch (e) {
-      Alert.alert("Regla de oro", e.message);
-    }
+    setTimeout(
+      async () => {
+        try {
+          await accion(h);
+        } catch (e) {
+          Alert.alert("Regla de oro", e.message);
+        }
+      },
+      Platform.OS === "ios" ? 450 : 0,
+    );
   }
 
   function confirmarEliminar(h) {
@@ -298,12 +322,14 @@ export default function HabitosScreen() {
         {/* Hábitos de hoy */}
         {delDia.length === 0 ? (
           <EstadoVacio
-            icono="repeat-outline"
-            titulo="Sin hábitos aún"
+            icono={otroDia.length > 0 ? "cafe-outline" : "repeat-outline"}
+            titulo={otroDia.length > 0 ? "Hoy no toca ninguno" : "Sin hábitos aún"}
             subtitulo={
-              plan.cola.length > 0
-                ? "Agrega tu primer hábito, o escoge uno de la cola"
-                : "Toca “Nuevo hábito” para agregar el primero"
+              otroDia.length > 0
+                ? "Tus hábitos de días fijos están en “Otros días”, por si quieres adelantar uno"
+                : plan.cola.length > 0
+                  ? "Agrega tu primer hábito, o escoge uno de la cola"
+                  : "Toca “Nuevo hábito” para agregar el primero"
             }
           />
         ) : (
@@ -311,6 +337,7 @@ export default function HabitosScreen() {
             <TarjetaHabito
               key={h.id}
               habito={h}
+              semana
               onMarcar={(tipo) => p.marcarHabito(h.id, tipo)}
               acciones={
                 <TouchableOpacity
@@ -331,6 +358,42 @@ export default function HabitosScreen() {
           ))
         )}
 
+        {/* Hábitos con días fijos que hoy no tocan (se pueden adelantar) */}
+        {otroDia.length > 0 && (
+          <>
+            <Plegable
+              titulo="Otros días"
+              cuenta={otroDia.length}
+              abierto={otrosAbierto}
+              onCambiar={setOtrosAbierto}
+            />
+            {otrosAbierto &&
+              otroDia.map((h) => (
+                <TarjetaHabito
+                  key={h.id}
+                  habito={h}
+                  semana
+                  onMarcar={(tipo) => p.marcarHabito(h.id, tipo)}
+                  acciones={
+                    <TouchableOpacity
+                      onPress={() => setHabitoMenu(h)}
+                      style={styles.menuBtn}
+                      hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Opciones del hábito ${h.nombre}`}
+                    >
+                      <Ionicons
+                        name="ellipsis-horizontal"
+                        size={20}
+                        color={colors.textSecondary}
+                      />
+                    </TouchableOpacity>
+                  }
+                />
+              ))}
+          </>
+        )}
+
         {automaticos.length > 0 && (
           <View style={styles.automaticosBox}>
             <Text style={styles.sub}>Ya te salen solos:</Text>
@@ -342,75 +405,82 @@ export default function HabitosScreen() {
           </View>
         )}
 
-        {/* ── Cola por área ── */}
-        <View style={styles.seccionHeader}>
-          <Text style={styles.seccionTitulo}>En la cola</Text>
-          <Text style={styles.contador}>{plan.cola.length}</Text>
-        </View>
-        <Text style={styles.ayuda}>
-          {plan.cola.length === 0
-            ? "Guarda aquí las metas que quieres empezar más adelante, para no cargar con todo a la vez."
-            : cupoLibre
-              ? "Tienes un cupo libre: toca una meta para volverla hábito ancla."
-              : "Esperan su turno. Toca ⋯ para borrar una."}
-        </Text>
-        {Object.entries(AREAS).map(([nombreArea, cfg]) => {
-          const metas = plan.cola.filter((c) => c.area === nombreArea);
-          if (metas.length === 0) return null;
-          return (
-            <View key={nombreArea} style={styles.areaBox}>
-              <View style={styles.areaHeader}>
-                <Ionicons name={cfg.icon} size={16} color={cfg.color} />
-                <Text style={[styles.areaTitulo, { color: cfg.color }]}>
-                  {nombreArea}
-                </Text>
-              </View>
-              {metas.map((m) => (
-                <View key={m.id} style={styles.colaItem}>
-                  <TouchableOpacity
-                    style={styles.colaZona}
-                    onPress={() => tocarMetaDeCola(m)}
-                    onLongPress={() => confirmarQuitarMeta(m)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Meta en cola: ${m.nombre}`}
-                    accessibilityHint={
-                      cupoLibre ? "Convierte la meta en hábito ancla" : undefined
-                    }
-                  >
-                    <Text style={styles.colaTexto}>{m.nombre}</Text>
-                    {cupoLibre && (
-                      <Ionicons
-                        name="arrow-up-circle-outline"
-                        size={20}
-                        color={colors.textSecondary}
-                      />
-                    )}
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => confirmarQuitarMeta(m)}
-                    style={styles.menuBtn}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Borrar meta ${m.nombre}`}
-                  >
-                    <Ionicons
-                      name="ellipsis-horizontal"
-                      size={18}
-                      color={colors.textSecondary}
-                    />
-                  </TouchableOpacity>
+        {/* ── Cola por área (plegable) ── */}
+        <Plegable
+          titulo="En la cola"
+          cuenta={plan.cola.length}
+          abierto={colaAbierta}
+          onCambiar={setColaAbierta}
+          aviso={cupoLibre && plan.cola.length > 0 ? "cupo libre" : null}
+        />
+        {colaAbierta && (
+          <>
+            <Text style={styles.ayuda}>
+              {plan.cola.length === 0
+                ? "Guarda aquí las metas que quieres empezar más adelante, para no cargar con todo a la vez."
+                : cupoLibre
+                  ? "Tienes un cupo libre: toca una meta para volverla hábito ancla."
+                  : "Esperan su turno. Toca ⋯ para borrar una."}
+            </Text>
+            {Object.entries(AREAS).map(([nombreArea, cfg]) => {
+              const metas = plan.cola.filter((c) => c.area === nombreArea);
+              if (metas.length === 0) return null;
+              return (
+                <View key={nombreArea} style={styles.areaBox}>
+                  <View style={styles.areaHeader}>
+                    <Ionicons name={cfg.icon} size={16} color={cfg.color} />
+                    <Text style={[styles.areaTitulo, { color: cfg.color }]}>
+                      {nombreArea}
+                    </Text>
+                  </View>
+                  {metas.map((m) => (
+                    <View key={m.id} style={styles.colaItem}>
+                      <TouchableOpacity
+                        style={styles.colaZona}
+                        onPress={() => tocarMetaDeCola(m)}
+                        onLongPress={() => confirmarQuitarMeta(m)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Meta en cola: ${m.nombre}`}
+                        accessibilityHint={
+                          cupoLibre ? "Convierte la meta en hábito ancla" : undefined
+                        }
+                      >
+                        <Text style={styles.colaTexto}>{m.nombre}</Text>
+                        {cupoLibre && (
+                          <Ionicons
+                            name="arrow-up-circle-outline"
+                            size={20}
+                            color={colors.textSecondary}
+                          />
+                        )}
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => confirmarQuitarMeta(m)}
+                        style={styles.menuBtn}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Borrar meta ${m.nombre}`}
+                      >
+                        <Ionicons
+                          name="ellipsis-horizontal"
+                          size={18}
+                          color={colors.textSecondary}
+                        />
+                      </TouchableOpacity>
+                    </View>
+                  ))}
                 </View>
-              ))}
-            </View>
-          );
-        })}
-        <TouchableOpacity
-          style={styles.agregarBtn}
-          onPress={() => abrirModalCola({ tipo: "cola" })}
-          accessibilityRole="button"
-        >
-          <Text style={styles.agregarText}>+ Meta a la cola</Text>
-        </TouchableOpacity>
+              );
+            })}
+            <TouchableOpacity
+              style={styles.agregarBtn}
+              onPress={() => abrirModalCola({ tipo: "cola" })}
+              accessibilityRole="button"
+            >
+              <Text style={styles.agregarText}>+ Meta a la cola</Text>
+            </TouchableOpacity>
+          </>
+        )}
       </ScrollView>
 
       <TouchableOpacity
@@ -524,28 +594,12 @@ export default function HabitosScreen() {
               onChangeText={setMinimo}
             />
 
-            <Text style={styles.label}>Días por semana</Text>
-            <View style={styles.metasRow}>
-              {METAS_SEMANALES.map((n) => (
-                <TouchableOpacity
-                  key={n}
-                  style={[styles.metaBtn, metaSemanal === n && styles.metaActiva]}
-                  onPress={() => setMetaSemanal(n)}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: metaSemanal === n }}
-                  accessibilityLabel={`${n} día${n === 1 ? "" : "s"} por semana`}
-                >
-                  <Text
-                    style={[
-                      styles.metaText,
-                      metaSemanal === n && styles.metaTextActivo,
-                    ]}
-                  >
-                    {n}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+            <SelectorFrecuencia
+              dias={diasFijos}
+              onDias={setDiasFijos}
+              meta={metaSemanal}
+              onMeta={setMetaSemanal}
+            />
 
             <Text style={styles.label}>Categoría</Text>
             <CategoriaGrid
@@ -565,28 +619,12 @@ export default function HabitosScreen() {
               value={minimo}
               onChangeText={setMinimo}
             />
-            <Text style={styles.label}>Días por semana</Text>
-            <View style={styles.metasRow}>
-              {METAS_SEMANALES.map((n) => (
-                <TouchableOpacity
-                  key={n}
-                  style={[styles.metaBtn, metaSemanal === n && styles.metaActiva]}
-                  onPress={() => setMetaSemanal(n)}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: metaSemanal === n }}
-                  accessibilityLabel={`${n} día${n === 1 ? "" : "s"} por semana`}
-                >
-                  <Text
-                    style={[
-                      styles.metaText,
-                      metaSemanal === n && styles.metaTextActivo,
-                    ]}
-                  >
-                    {n}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+            <SelectorFrecuencia
+              dias={diasFijos}
+              onDias={setDiasFijos}
+              meta={metaSemanal}
+              onMeta={setMetaSemanal}
+            />
           </>
         )}
 
@@ -657,6 +695,95 @@ export default function HabitosScreen() {
   );
 }
 
+// Encabezado de una sección que se abre y se cierra
+function Plegable({ titulo, cuenta, abierto, onCambiar, aviso }) {
+  return (
+    <TouchableOpacity
+      style={styles.seccionHeader}
+      onPress={() => onCambiar(!abierto)}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: abierto }}
+      accessibilityLabel={`${titulo}, ${cuenta}`}
+    >
+      <Text style={styles.seccionTitulo}>{titulo}</Text>
+      <View style={styles.plegableDer}>
+        {aviso ? <Text style={styles.plegableAviso}>{aviso}</Text> : null}
+        <Text style={styles.contador}>{cuenta}</Text>
+        <Ionicons
+          name={abierto ? "chevron-up" : "chevron-down"}
+          size={18}
+          color={colors.textSecondary}
+        />
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+// Qué días toca: días fijos (L, X, V...) o, si no eliges ninguno, una meta
+// de veces por semana en los días que quieras.
+function SelectorFrecuencia({ dias, onDias, meta, onMeta }) {
+  const fijos = dias.length > 0;
+  function alternar(dia) {
+    onDias(dias.includes(dia) ? dias.filter((d) => d !== dia) : [...dias, dia]);
+  }
+  return (
+    <>
+      <Text style={styles.label}>Días fijos (opcional)</Text>
+      <View style={styles.metasRow}>
+        {DIAS_SEMANA.map(({ dia, corto }) => {
+          const on = dias.includes(dia);
+          return (
+            <TouchableOpacity
+              key={dia}
+              style={[styles.metaBtn, on && styles.metaActiva]}
+              onPress={() => alternar(dia)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: on }}
+              accessibilityLabel={`Día ${corto}`}
+            >
+              <Text style={[styles.metaText, on && styles.metaTextActivo]}>
+                {corto}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+      {fijos ? (
+        <Text style={styles.ayudaForm}>
+          {dias.length === 7
+            ? "Todos los días."
+            : `Solo te aparece y te recuerda esos ${dias.length} día${dias.length === 1 ? "" : "s"}.`}
+        </Text>
+      ) : (
+        <>
+          <Text style={styles.label}>…o cuántas veces por semana</Text>
+          <View style={styles.metasRow}>
+            {METAS_SEMANALES.map((n) => (
+              <TouchableOpacity
+                key={n}
+                style={[styles.metaBtn, meta === n && styles.metaActiva]}
+                onPress={() => onMeta(n)}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: meta === n }}
+                accessibilityLabel={`${n} ${n === 1 ? "vez" : "veces"} por semana`}
+              >
+                <Text style={[styles.metaText, meta === n && styles.metaTextActivo]}>
+                  {n}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <Text style={styles.ayudaForm}>
+            {meta === 7
+              ? "Diario: no hacerlo un día quita vida a tu personaje."
+              : "Cualquier día: la racha cuenta semanas en las que llegas a la meta."}
+          </Text>
+        </>
+      )}
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   centrado: { justifyContent: "center" },
@@ -690,8 +817,21 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     marginTop: 24,
+    minHeight: 44,
+    marginBottom: 6,
   },
   seccionTitulo: { fontSize: 17, fontWeight: "700", color: colors.text },
+  plegableDer: { flexDirection: "row", alignItems: "center", gap: 8 },
+  plegableAviso: {
+    fontSize: 11,
+    color: colors.success,
+    backgroundColor: colors.success + "22",
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    overflow: "hidden",
+  },
+  ayudaForm: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
   ayuda: {
     fontSize: 12,
     color: colors.textMuted,

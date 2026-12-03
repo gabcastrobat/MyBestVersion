@@ -1,7 +1,15 @@
 // Igual que AsyncStorage, pero además sincroniza con la nube (ver sync/almacen.js)
 import AsyncStorage from "../sync/almacen";
 import { AREAS, MAX_ANCLAS, PLAN_INICIAL } from "../constants/planMejora";
-import { diaAnterior, diasDeLaSemana, hoy, inicioSemana } from "../utils/fechas";
+import { tocaElDia } from "../juego/reglas";
+import {
+  diaAnterior,
+  diasDeLaSemana,
+  diaSemana,
+  hoy,
+  inicioSemana,
+  sumarDias,
+} from "../utils/fechas";
 import {
   getActividades,
   quitarActividadDeHoy,
@@ -31,6 +39,8 @@ const enSerie = crearCola();
 //     hora: "7:30 PM" | null,         // con hora → recordatorio diario
 //     minimo: "5 minutos" | null,     // con mínimo → botón "Versión mínima"
 //     metaSemanal,                    // 1-7
+//     diasProgramados: [1, 3, 5] | null, // días fijos (0 = domingo); con días,
+//                                     // metaSemanal = cuántos son
 //     ancla: true | false,            // solo las ancla cuentan para el tope de 3
 //     estado: "activo" | "automatico",
 //     dias: { "2026-11-14": "completo" | "minimo" },          // historial
@@ -77,6 +87,7 @@ function normalizarHabito(h) {
     hora: h.hora ?? null,
     minimo: h.minimo ?? null,
     metaSemanal: h.metaSemanal ?? 7,
+    diasProgramados: h.diasProgramados ?? null,
     ancla: h.ancla ?? true, // los hábitos del plan viejo eran todos ancla
     estado: h.estado ?? "activo",
     dias: h.dias ?? {},
@@ -155,17 +166,79 @@ export function diasEstaSemana(habito) {
   return diasDeLaSemana().filter((f) => habito.dias[f]).length;
 }
 
-// Días seguidos marcados. Si hoy todavía no lo marcas, cuenta desde ayer:
-// la racha no se rompe hasta que se acaba el día.
+// Días fijos limpios: enteros 0-6, sin repetir y en orden. [] → null
+export function limpiarDiasProgramados(dias) {
+  if (!Array.isArray(dias)) return null;
+  const limpios = [...new Set(dias.map(Number))]
+    .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+    .sort((a, b) => a - b);
+  // Ninguno o los 7 = sin días fijos (los 7 es simplemente "diario")
+  return limpios.length > 0 && limpios.length < 7 ? limpios : null;
+}
+
+// ¿Cómo se mide la racha de este hábito?
+// - "dias": diario o con días fijos → ocasiones seguidas cumplidas
+// - "semanas": "N veces por semana" sin días fijos → semanas seguidas
+//   en las que llegaste a la meta (un día suelto sin hacerlo no la rompe)
+export function unidadRacha(habito) {
+  if (habito.diasProgramados?.length) return "dias";
+  return (habito.metaSemanal ?? 7) >= 7 ? "dias" : "semanas";
+}
+
+// ¿Este día cuenta para la racha? Diario: todos. Días fijos: solo esos.
+function cuentaParaRacha(habito, fecha) {
+  if (!habito.diasProgramados?.length) return true;
+  return habito.diasProgramados.includes(diaSemana(fecha));
+}
+
+// Racha del hábito, en la unidad de unidadRacha(). Si hoy (o esta semana)
+// todavía no lo cumples, cuenta desde antes: la racha no se rompe hasta que
+// se acaba el día (o la semana). Los días que no tocan se saltan.
 export function racha(habito) {
-  let fecha = hoy();
-  if (!habito.dias[fecha]) fecha = diaAnterior(fecha);
+  if (unidadRacha(habito) === "semanas") return rachaSemanas(habito);
+  const hoyStr = hoy();
+  let fecha = hoyStr;
   let total = 0;
-  while (habito.dias[fecha]) {
-    total++;
+  // Máximo ~2 años hacia atrás, por si acaso
+  for (let i = 0; i < 800; i++) {
+    if (cuentaParaRacha(habito, fecha) || habito.dias[fecha]) {
+      if (habito.dias[fecha]) total++;
+      else if (fecha !== hoyStr) break; // tocaba y no se hizo: se cortó
+    }
     fecha = diaAnterior(fecha);
   }
   return total;
+}
+
+// Semanas seguidas (lunes a domingo) llegando a la meta semanal
+function rachaSemanas(habito) {
+  const meta = habito.metaSemanal ?? 7;
+  const cumplida = (lunes) =>
+    [0, 1, 2, 3, 4, 5, 6].filter((i) => habito.dias[sumarDias(lunes, i)])
+      .length >= meta;
+  let lunes = inicioSemana();
+  let total = 0;
+  // La semana actual suma si ya llegaste; si no, todavía no rompe nada
+  if (cumplida(lunes)) total++;
+  for (let i = 0; i < 120; i++) {
+    lunes = sumarDias(lunes, -7);
+    if (!cumplida(lunes)) break;
+    total++;
+  }
+  return total;
+}
+
+// Los últimos 7 días (de hace 6 días a hoy) para el mini mapa del hábito:
+// [{ fecha, marca: "completo" | "minimo" | null, toca: boolean }]
+export function ultimos7Dias(habito) {
+  return [6, 5, 4, 3, 2, 1, 0].map((n) => {
+    const fecha = sumarDias(hoy(), -n);
+    return {
+      fecha,
+      marca: habito.dias[fecha] ?? null,
+      toca: cuentaParaRacha(habito, fecha),
+    };
+  });
 }
 
 // Veces que se marcó en toda su historia
@@ -178,9 +251,27 @@ export function anclasActivas(plan) {
   return plan.habitos.filter((h) => h.ancla && h.estado === "activo");
 }
 
-// Hábitos que tocan hoy: todos los activos (ancla o no).
-// Los "automáticos" ya no se muestran en el día a día.
+// ¿El hábito se muestra hoy? Los de días fijos, solo sus días (o si ya lo
+// marcaste hoy igual). Los diarios y los "N veces por semana", siempre.
+function seMuestraHoy(h) {
+  if (h.estado !== "activo") return false;
+  if (!h.diasProgramados?.length) return true;
+  return tocaElDia(h, hoy()) || !!h.dias[hoy()];
+}
+
+// Hábitos de hoy (activos, ancla o no). Los "automáticos" ya no se muestran
+// en el día a día.
 export function habitosDeHoy(plan) {
+  return plan.habitos.filter(seMuestraHoy);
+}
+
+// Hábitos activos con días fijos que HOY no tocan (se pueden adelantar)
+export function habitosDeOtroDia(plan) {
+  return plan.habitos.filter((h) => h.estado === "activo" && !seMuestraHoy(h));
+}
+
+// Todos los hábitos activos (los de hoy y los de otros días)
+export function habitosActivos(plan) {
   return plan.habitos.filter((h) => h.estado === "activo");
 }
 
@@ -245,18 +336,21 @@ export const marcarHabitoHoy = enSerie(async (id, tipo) => {
 });
 
 // Crea un hábito normal (no ancla). `datos` = { nombre, categoria?, hora?,
-// minimo?, metaSemanal? }. Con `hora` el hook programa el recordatorio.
+// minimo?, metaSemanal?, diasProgramados? }. Con `hora` el hook programa el
+// recordatorio. Con días fijos, la meta semanal es cuántos días son.
 export const crearHabito = enSerie(async (datos) => {
   const nombre = datos.nombre?.trim();
   if (!nombre) throw new Error("El nombre del hábito no puede estar vacío");
   const plan = await getPlan();
+  const diasProgramados = limpiarDiasProgramados(datos.diasProgramados);
   plan.habitos.push({
     id: nuevoId(),
     nombre,
     categoria: datos.categoria || "General",
     hora: datos.hora || null,
     minimo: datos.minimo?.trim() || null,
-    metaSemanal: datos.metaSemanal || 7,
+    metaSemanal: diasProgramados?.length ?? (datos.metaSemanal || 7),
+    diasProgramados,
     ancla: false,
     estado: "activo",
     dias: {},
@@ -265,8 +359,8 @@ export const crearHabito = enSerie(async (datos) => {
   return plan;
 });
 
-// Edita nombre, categoría, hora, mínimo y meta semanal. No toca el historial.
-// `hora: null` / `minimo: ""` los quitan.
+// Edita nombre, categoría, hora, mínimo, meta semanal y días fijos. No toca
+// el historial. `hora: null` / `minimo: ""` / `diasProgramados: null` los quitan.
 export const actualizarHabito = enSerie(async (id, cambios) => {
   const nombre = cambios.nombre?.trim();
   if (cambios.nombre !== undefined && !nombre) {
@@ -282,12 +376,21 @@ export const actualizarHabito = enSerie(async (id, cambios) => {
           ...("hora" in cambios && { hora: cambios.hora || null }),
           ...("minimo" in cambios && { minimo: cambios.minimo?.trim() || null }),
           ...(cambios.metaSemanal && { metaSemanal: cambios.metaSemanal }),
+          ...("diasProgramados" in cambios &&
+            conDias(limpiarDiasProgramados(cambios.diasProgramados))),
         }
       : h,
   );
   await guardar(plan);
   return plan;
 });
+
+// Con días fijos la meta semanal es cuántos días son
+function conDias(diasProgramados) {
+  return diasProgramados
+    ? { diasProgramados, metaSemanal: diasProgramados.length }
+    : { diasProgramados: null };
+}
 
 export const eliminarHabito = enSerie(async (id) => {
   const plan = await getPlan();
@@ -357,7 +460,7 @@ export const devolverACola = enSerie(async (id) => {
 
 // Convierte una meta de la cola en hábito ancla.
 // Lanza un error si ya hay MAX_ANCLAS activos: esa es la regla de oro.
-export const promoverAAncla = enSerie(async (colaId, { minimo, metaSemanal }) => {
+export const promoverAAncla = enSerie(async (colaId, { minimo, metaSemanal, diasProgramados }) => {
   const plan = await getPlan();
   if (anclasActivas(plan).length >= MAX_ANCLAS) {
     throw new Error(
@@ -375,6 +478,7 @@ export const promoverAAncla = enSerie(async (colaId, { minimo, metaSemanal }) =>
     hora: null,
     minimo: minimo.trim() || "La versión más pequeña posible",
     metaSemanal,
+    ...conDias(limpiarDiasProgramados(diasProgramados)),
     ancla: true,
     estado: "activo",
     dias: {},
@@ -406,12 +510,26 @@ export const agregarVictoria = enSerie(async (nombre) => {
   return plan;
 });
 
+// Tachar una victoria da XP (con tope diario, ver TOPE_DIARIO). La clave
+// lleva el día en que se tachó: destacharla quita justo ese premio.
 export const toggleVictoria = enSerie(async (id) => {
   const plan = await getPlan();
-  plan.victorias = plan.victorias.map((v) =>
-    v.id === id ? { ...v, hecha: !v.hecha } : v,
-  );
+  const antes = plan.victorias.find((v) => v.id === id);
+  if (!antes) return plan;
+  const hecha = !antes.hecha;
+  const actualizada = { ...antes, hecha, hechaEn: hecha ? hoy() : null };
+  plan.victorias = plan.victorias.map((v) => (v.id === id ? actualizada : v));
   await guardar(plan);
+
+  if (hecha) {
+    await premiar(`victoria:${id}:${actualizada.hechaEn}`, {
+      tipo: "victoria",
+      texto: `Victoria: ${antes.nombre}`,
+      contador: "victorias",
+    });
+  } else if (antes.hechaEn) {
+    await quitarPremio(`victoria:${id}:${antes.hechaEn}`, antes.nombre);
+  }
   return plan;
 });
 

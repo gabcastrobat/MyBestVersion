@@ -21,13 +21,16 @@ import {
   ICONO_ORO,
 } from "../src/components/juego/BarraStat";
 import { colors } from "../src/constants/colors";
+import { TarjetaJefe } from "../src/components/juego/TarjetaJefe";
 import { usePersonaje } from "../src/hooks/usePersonaje";
+import { PREMIO_JEFE } from "../src/juego/jefe";
 import { LOGROS } from "../src/juego/logros";
 import {
   DANO,
   POCION,
   RECOMPENSAS,
   titulo,
+  TOPE_DIARIO,
   xpParaSubir,
 } from "../src/juego/reglas";
 
@@ -210,6 +213,8 @@ export default function PersonajeScreen() {
           </View>
         ) : null}
 
+        <TarjetaJefe personaje={personaje} />
+
         <Chips
           opciones={PESTANAS}
           valor={pestana}
@@ -335,7 +340,12 @@ export default function PersonajeScreen() {
             <Regla
               icono="checkmark-done"
               color={COLORES_JUEGO.xp}
-              texto={`Tareas: Alta +${RECOMPENSAS.tarea_Alta.xp} XP, Media +${RECOMPENSAS.tarea_Media.xp}, Baja +${RECOMPENSAS.tarea_Baja.xp}. Entreno terminado en el gym: +${RECOMPENSAS.entreno.xp} XP.`}
+              texto={`Tareas: Alta +${RECOMPENSAS.tarea_Alta.xp} XP, Media +${RECOMPENSAS.tarea_Media.xp}, Baja +${RECOMPENSAS.tarea_Baja.xp} (hasta ${TOPE_DIARIO.tarea} tareas con premio al día). Entreno terminado en el gym: +${RECOMPENSAS.entreno.xp} XP.`}
+            />
+            <Regla
+              icono="book"
+              color={COLORES_JUEGO.xp}
+              texto={`Escribir en tu bitácora +${RECOMPENSAS.bitacora.xp} XP (una vez al día). Tachar una victoria rápida +${RECOMPENSAS.victoria.xp} XP (hasta ${TOPE_DIARIO.victoria} al día). Bloque de enfoque terminado +${RECOMPENSAS.enfoque.xp} XP (hasta ${TOPE_DIARIO.enfoque} al día).`}
             />
             <Regla
               icono="restaurant"
@@ -345,7 +355,7 @@ export default function PersonajeScreen() {
             <Regla
               icono="heart-dislike"
               color={COLORES_JUEGO.hp}
-              texto={`Cada hábito DIARIO que no haces te quita ${DANO.normal} de vida (${DANO.ancla} si es ancla). Se revisa al abrir la app al día siguiente. Los de "x días por semana" no quitan vida.`}
+              texto={`Cada hábito DIARIO que no haces te quita ${DANO.normal} de vida (${DANO.ancla} si es ancla). Los de días fijos solo cuentan esos días. Se revisa al abrir la app al día siguiente. Los de "x veces por semana" no quitan vida.`}
             />
             <Regla
               icono="bed"
@@ -361,6 +371,11 @@ export default function PersonajeScreen() {
               icono="arrow-up-circle"
               color={COLORES_JUEGO.nivel}
               texto="Subir de nivel llena tu vida. Comer nunca quita vida: registrar es para entenderte, no para castigarte."
+            />
+            <Regla
+              icono="trophy"
+              color={COLORES_JUEGO.oro}
+              texto={`Jefe de la semana: cada lunes llega uno nuevo y cada punto de XP le quita uno de vida. Si lo vences antes del domingo: +${PREMIO_JEFE.xp} XP y +${PREMIO_JEFE.oro} oro. Si se escapa no pierdes nada.`}
             />
           </View>
         )}

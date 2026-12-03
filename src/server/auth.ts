@@ -70,13 +70,79 @@ export async function usuarioDe(request: Request): Promise<Usuario | null> {
     const { payload } = await jwtVerify(token, secreto(), { algorithms: ["HS256"] });
     if (!payload.sub) return null;
     const filas = (await sql()`
-      select id, email, nombre from usuarios where id = ${payload.sub}
-    `) as Usuario[];
-    return filas[0] ?? null;
+      select id, email, nombre, password_cambiado_en
+      from usuarios where id = ${payload.sub}
+    `) as (Usuario & { password_cambiado_en: string | null })[];
+    const fila = filas[0];
+    if (!fila) return null;
+    // Un token emitido antes de cambiar la contraseña ya no vale.
+    // `iat` va en segundos; se compara también en segundos (el token nuevo
+    // se emite en el mismo segundo del cambio y debe seguir valiendo).
+    if (fila.password_cambiado_en && payload.iat !== undefined) {
+      const cambio = Math.floor(new Date(fila.password_cambiado_en).getTime() / 1000);
+      if (payload.iat < cambio) return null;
+    }
+    return { id: fila.id, email: fila.email, nombre: fila.nombre };
   } catch {
     return null;
   }
 }
+
+/** Comprueba la contraseña de un usuario ya identificado (por su id). */
+export async function passwordCorrecta(usuarioId: string, password: unknown) {
+  if (typeof password !== "string" || !password) return false;
+  const filas = (await sql()`
+    select password_hash from usuarios where id = ${usuarioId}
+  `) as { password_hash: string }[];
+  return !!filas[0] && (await verificarPassword(password, filas[0].password_hash));
+}
+
+/** La contraseña nueva cumple las mismas reglas que al registrarse. */
+export function passwordValida(password: unknown): password is string {
+  return typeof password === "string" && password.length >= 8 && password.length <= 200;
+}
+
+// ─── Límite de intentos de inicio de sesión ────────────────────────────────
+
+const VENTANA_MIN = 15;
+const MAX_POR_EMAIL = 8; // en VENTANA_MIN minutos
+const MAX_POR_IP = 30; // varias cuentas desde la misma red
+
+/** IP del cliente según el proxy de EAS Hosting (Cloudflare). */
+export function ipDe(request: Request) {
+  return (
+    request.headers.get("cf-connecting-ip") ??
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    ""
+  );
+}
+
+/** ¿Hay demasiados intentos fallidos recientes para este correo o esta IP? */
+export async function loginBloqueado(email: string, ip: string) {
+  const filas = (await sql()`
+    select
+      count(*) filter (where email = ${email})::int as por_email,
+      count(*) filter (where ip = ${ip} and ${ip} <> '')::int as por_ip
+    from intentos_login
+    where creado_en > now() - make_interval(mins => ${VENTANA_MIN})
+      and (email = ${email} or ip = ${ip})
+  `) as { por_email: number; por_ip: number }[];
+  const f = filas[0] ?? { por_email: 0, por_ip: 0 };
+  return f.por_email >= MAX_POR_EMAIL || f.por_ip >= MAX_POR_IP;
+}
+
+export async function anotarFallo(email: string, ip: string) {
+  await sql()`insert into intentos_login (email, ip) values (${email}, ${ip})`;
+  // Limpieza: lo de hace más de un día ya no sirve para nada
+  await sql()`delete from intentos_login where creado_en < now() - interval '1 day'`;
+}
+
+export async function limpiarFallos(email: string) {
+  await sql()`delete from intentos_login where email = ${email}`;
+}
+
+export const demasiadosIntentos = () =>
+  error(`Demasiados intentos. Espera ${VENTANA_MIN} minutos y vuelve a probar.`, 429);
 
 export function error(mensaje: string, status: number) {
   return Response.json({ error: mensaje }, { status });

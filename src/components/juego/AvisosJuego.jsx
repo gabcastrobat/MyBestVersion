@@ -28,6 +28,17 @@ function textoDe(efecto, personaje) {
       sub: "Perdiste la mitad del oro y la XP del nivel. ¡A levantarse!",
     };
   }
+  if (efecto.jefe?.vencido) {
+    return {
+      icono: "trophy",
+      color: COLORES_JUEGO.oro,
+      titulo: `¡Venciste a ${efecto.jefe.nombre}!`,
+      sub:
+        efecto.subioNivel > 0
+          ? `Premio del jefe incluido · ¡y subiste a nivel ${personaje.nivel}!`
+          : `+${efecto.xp} XP · +${efecto.oro} oro con el premio del jefe`,
+    };
+  }
   if (efecto.subioNivel > 0) {
     return {
       icono: "arrow-up-circle",
@@ -43,6 +54,14 @@ function textoDe(efecto, personaje) {
       color: COLORES_JUEGO.xp,
       titulo: `Logro: ${l.nombre}`,
       sub: `${l.desc} · +${l.oro} oro`,
+    };
+  }
+  if (efecto.tope) {
+    return {
+      icono: "hourglass-outline",
+      color: colors.textSecondary,
+      titulo: "Sin XP esta vez",
+      sub: `${efecto.tope}. ¡Igual cuenta!`,
     };
   }
   const partes = [];
@@ -61,7 +80,10 @@ function textoDe(efecto, personaje) {
           ? COLORES_JUEGO.xp
           : colors.textSecondary,
     titulo: partes.join(" · "),
-    sub: null,
+    sub:
+      efecto.jefe && efecto.jefe.dano > 0
+        ? `${efecto.jefe.dano} de daño a ${efecto.jefe.nombre} · le quedan ${efecto.jefe.hp}`
+        : null,
   };
 }
 
@@ -75,7 +97,7 @@ export function AvisosJuego() {
     const quitar = escucharJuego((efecto, personaje) => {
       const a = textoDe(efecto, personaje);
       setAviso(a);
-      if (efecto.subioNivel || efecto.logros.length) {
+      if (efecto.subioNivel || efecto.logros.length || efecto.jefe?.vencido) {
         Haptics.notificationAsync(
           Haptics.NotificationFeedbackType.Success,
         ).catch(() => {});
@@ -90,7 +112,8 @@ export function AvisosJuego() {
         useNativeDriver: true,
       }).start();
       clearTimeout(timer.current);
-      const larga = efecto.subioNivel || efecto.logros.length || efecto.murio;
+      const larga =
+        efecto.subioNivel || efecto.logros.length || efecto.murio || efecto.jefe?.vencido;
       timer.current = setTimeout(
         () => {
           Animated.timing(opacidad, {

@@ -11,6 +11,8 @@ import {
   sumarItems,
 } from "../src/comida/calculos.js";
 import { consejoDelDia, mensajeCuyComida } from "../src/comida/cuy.js";
+import { armarDatosSemana } from "../src/resumen/semana.js";
+import { jefeActual, jefeAnterior, PREMIO_JEFE, vidaJefe } from "../src/juego/jefe.js";
 import {
   bonoRacha,
   cambiarDescanso,
@@ -21,6 +23,8 @@ import {
   otorgar,
   personajeInicial,
   POCION,
+  premiosDelDia,
+  tocaElDia,
   revertir,
   xpParaSubir,
 } from "../src/juego/reglas.js";
@@ -107,6 +111,24 @@ prueba("Hábitos fallados: solo diarios, activos y que ya existían ese día", (
   assert.deepEqual(habitosFallados(habitos, "2026-11-29").map((h) => h.nombre), ["Leer"]);
 });
 
+prueba("Días fijos: solo fallan los días que tocan", () => {
+  const lunesYMiercoles = {
+    id: idCreado(new Date(2026, 9, 1)),
+    nombre: "Gym",
+    estado: "activo",
+    metaSemanal: 2,
+    diasProgramados: [1, 3],
+    dias: {},
+  };
+  assert.equal(tocaElDia(lunesYMiercoles, "2026-11-30"), true); // lunes
+  assert.equal(tocaElDia(lunesYMiercoles, "2026-12-01"), false); // martes
+  assert.equal(habitosFallados([lunesYMiercoles], "2026-11-30").length, 1);
+  assert.equal(habitosFallados([lunesYMiercoles], "2026-12-01").length, 0);
+  // Sin días fijos y meta < 7: nunca falla un día suelto
+  const flexible = { ...lunesYMiercoles, diasProgramados: null, metaSemanal: 3 };
+  assert.equal(habitosFallados([flexible], "2026-11-30").length, 0);
+});
+
 prueba("Cierre: quita vida por cada día pendiente (máx. 7) y solo una vez", () => {
   const habitos = [
     { id: idCreado("2026-10-01"), nombre: "Leer", estado: "activo", metaSemanal: 7, ancla: true, dias: {} },
@@ -163,6 +185,38 @@ prueba("Un entreno terminado da XP, oro y cuenta", () => {
   assert.equal(r.personaje.contadores.entrenos, 1);
   // La misma sesión no se premia dos veces
   assert.equal(otorgar(r.personaje, "entreno:s1:2026-11-30", { tipo: "entreno", texto: "x" }, AHORA).efecto.xp, 0);
+});
+
+prueba("Tope diario: más de 10 tareas el mismo día ya no dan XP", () => {
+  let p = personajeInicial(AHORA);
+  for (let i = 0; i < 10; i++) {
+    p = otorgar(p, `tarea:t${i}:2026-11-30`, { tipo: "tarea_Alta", texto: "x" }, AHORA).personaje;
+  }
+  const xpAntes = p.xp + p.nivel * 1000;
+  const r = otorgar(p, "tarea:t10:2026-11-30", { tipo: "tarea_Alta", texto: "x" }, AHORA);
+  assert.equal(r.personaje, p);
+  assert.equal(r.efecto.xp, 0);
+  assert.match(r.efecto.tope, /tope de 10 tareas/);
+  assert.equal(r.personaje.xp + r.personaje.nivel * 1000, xpAntes);
+  // Otro día vuelve a dar
+  const otroDia = otorgar(p, "tarea:t11:2026-12-01", { tipo: "tarea_Alta", texto: "x" }, AHORA);
+  assert.equal(otroDia.personaje.otorgados["tarea:t11:2026-12-01"].xp, 15);
+  // Desmarcar una libera el cupo
+  const sinUna = revertir(p, "tarea:t0:2026-11-30", "x", AHORA).personaje;
+  assert.equal(premiosDelDia(sinUna, "tarea", "2026-11-30"), 9);
+  assert.equal(otorgar(sinUna, "tarea:t12:2026-11-30", { tipo: "tarea_Alta", texto: "x" }, AHORA).efecto.xp, 15);
+});
+
+prueba("Bitácora: una con premio por día; victorias dan XP", () => {
+  let p = personajeInicial(AHORA);
+  const a = otorgar(p, "bitacora:b1:2026-11-30", { tipo: "bitacora", texto: "x", contador: "bitacoras" }, AHORA);
+  assert.equal(a.efecto.xp, 8);
+  assert.equal(a.personaje.contadores.bitacoras, 1);
+  const b = otorgar(a.personaje, "bitacora:b2:2026-11-30", { tipo: "bitacora", texto: "x" }, AHORA);
+  assert.equal(b.efecto.xp, 0);
+  assert.ok(b.efecto.tope);
+  const v = otorgar(p, "victoria:v1:2026-11-30", { tipo: "victoria", texto: "x", contador: "victorias" }, AHORA);
+  assert.equal(v.efecto.xp, 8);
 });
 
 prueba("Tienda: canjea si alcanza el oro; la poción cura sin pasarse", () => {
@@ -226,6 +280,107 @@ prueba("El cuy nunca regaña y el consejo cambia por día", () => {
   const pasado = mensajeCuyComida({ dia: { comidas: [{}], aguaMl: 2000 }, totales: { calorias: 2600 }, metas, hora: 20 });
   assert.match(pasado.texto, /está bien|seguir/);
   assert.notEqual(consejoDelDia("2026-11-30"), consejoDelDia("2026-12-01"));
+});
+
+prueba("Enfoque: da XP hasta 6 bloques al día", () => {
+  let p = personajeInicial(AHORA);
+  for (let i = 0; i < 6; i++) {
+    const r = otorgar(p, `enfoque:e${i}:2026-11-30`, { tipo: "enfoque", texto: "x", contador: "enfoques" }, AHORA);
+    assert.equal(r.personaje.otorgados[`enfoque:e${i}:2026-11-30`].xp, 8);
+    p = r.personaje;
+  }
+  assert.equal(p.contadores.enfoques, 6);
+  const septimo = otorgar(p, "enfoque:e6:2026-11-30", { tipo: "enfoque", texto: "x" }, AHORA);
+  assert.match(septimo.efecto.tope, /6 sesiones de enfoque/);
+});
+
+prueba("Resumen semanal: números de 7 días, sin texto de bitácoras", () => {
+  const habito = {
+    id: idCreado("2026-11-01"),
+    nombre: "Leer",
+    estado: "activo",
+    metaSemanal: 7,
+    dias: { "2026-11-30": "completo", "2026-11-28": "completo", "2026-11-20": "completo" },
+  };
+  const datos = armarDatosSemana(
+    {
+      habitos: [habito],
+      actividades: [
+        { tipo: "tarea", nombre: "Pagar arriendo", fecha: "2026-11-29" },
+        { tipo: "tarea", nombre: "Vieja", fecha: "2026-11-10" },
+      ],
+      comida: { metas: { calorias: 2000, aguaMl: 2000 }, dias: { "2026-11-30": { comidas: [{ items: [{ calorias: 500 }] }], aguaMl: 2000 } } },
+      gastos: [
+        { monto: 10000, categoria: "Comida", fecha: new Date(2026, 10, 30, 10).toISOString() },
+        { monto: 5000, categoria: "Ocio", fecha: new Date(2026, 10, 20, 10).toISOString() },
+      ],
+      bitacoras: [{ fecha: "2026-11-29", animo: "bien", texto: "SECRETO" }],
+      enfoques: [{ fecha: "2026-11-30", minutos: 25 }],
+      personaje: personajeInicial(AHORA),
+    },
+    "2026-11-30",
+  );
+  assert.equal(datos.desde, "2026-11-24");
+  assert.deepEqual(datos.habitos[0], { nombre: "Leer", hechos: 2, meta: 7, ancla: false });
+  assert.equal(datos.tareas.completadas, 1);
+  assert.equal(datos.gastos.total, 10000);
+  assert.equal(datos.gastos.semanaAnterior, 5000);
+  assert.equal(datos.comida.diasMetaAgua, 1);
+  assert.equal(datos.comida.promedioKcal, 500);
+  assert.equal(datos.enfoque.minutos, 25);
+  assert.deepEqual(datos.bitacoras, { escritas: 1, animos: { bien: 1 } });
+  assert.ok(!JSON.stringify(datos).includes("SECRETO"));
+});
+
+// ─── Jefe semanal ────────────────────────────────────────────────────────────
+
+prueba("Jefe: la XP le pega y desmarcar le devuelve la vida", () => {
+  const p0 = personajeInicial(AHORA);
+  assert.equal(jefeActual(p0, AHORA).hp, vidaJefe(1));
+  const { personaje: p1, efecto } = otorgar(
+    p0,
+    "tarea:t1:2026-11-30",
+    { tipo: "tarea_Alta", texto: "Tarea" },
+    AHORA,
+  );
+  assert.equal(efecto.jefe.dano, 15);
+  assert.equal(p1.jefe.hp, vidaJefe(1) - 15);
+  const { personaje: p2, efecto: e2 } = revertir(p1, "tarea:t1:2026-11-30", "Tarea", AHORA);
+  assert.equal(p2.jefe.hp, vidaJefe(1));
+  assert.equal(e2.jefe.dano, -15);
+});
+
+prueba("Jefe: vencerlo da premio una vez y se queda vencido", () => {
+  let p = personajeInicial(AHORA);
+  p = { ...p, jefe: { ...jefeActual(p, AHORA), hp: 10 } };
+  const { personaje: p1, efecto } = otorgar(
+    p,
+    "habito:h1:2026-11-30",
+    { tipo: "habito_completo", texto: "Leer", contador: "habitos" },
+    AHORA,
+  );
+  assert.equal(efecto.jefe.vencido, true);
+  assert.equal(efecto.xp, 10 + PREMIO_JEFE.xp);
+  assert.equal(p1.contadores.jefes, 1);
+  assert.ok(p1.logros.jefes_1);
+  // Desmarcar no "revive" al jefe ni quita el premio del jefe
+  const { personaje: p2 } = revertir(p1, "habito:h1:2026-11-30", "Leer", AHORA);
+  assert.ok(p2.jefe.vencidoEn);
+  assert.equal(p2.contadores.jefes, 1);
+});
+
+prueba("Jefe: el lunes llega uno nuevo y se recuerda el anterior", () => {
+  let p = personajeInicial(AHORA);
+  ({ personaje: p } = otorgar(p, "tarea:t1:2026-11-30", { tipo: "tarea_Baja", texto: "x" }, AHORA));
+  const lunes = new Date(2026, 11, 7, 9, 0, 0);
+  const nuevo = jefeActual(p, lunes);
+  assert.equal(nuevo.semana, "2026-12-07");
+  assert.equal(nuevo.hp, nuevo.hpMax);
+  assert.notEqual(nuevo.id, p.jefe.id);
+  assert.deepEqual(jefeAnterior(p, lunes), { nombre: p.jefe.nombre, vencido: false, semana: "2026-11-30" });
+  ({ personaje: p } = otorgar(p, "tarea:t2:2026-12-07", { tipo: "tarea_Baja", texto: "y" }, lunes));
+  assert.equal(p.jefe.semana, "2026-12-07");
+  assert.equal(p.jefeAnterior.semana, "2026-11-30");
 });
 
 console.log(`\n${ok} pruebas OK`);

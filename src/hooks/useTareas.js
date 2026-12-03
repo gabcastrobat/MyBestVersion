@@ -1,5 +1,3 @@
-import { useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
 import {
   deleteTarea,
   getTareas,
@@ -8,33 +6,23 @@ import {
   toggleTarea,
   updateTarea,
 } from "../storage/tareas";
-import { useVersionDatos } from "../sync/sesion";
+import { useCargaEnFoco } from "./useCargaEnFoco";
+
+// Antes de leer se aplica el reset diario (se limpian las completadas de días
+// anteriores; quedan en el historial de actividades).
+async function leerTareas() {
+  await resetDiarioSiNecesario();
+  return getTareas();
+}
 
 export function useTareas() {
-  // Sube cuando llegan datos de otro dispositivo → se vuelve a leer
-  const versionDatos = useVersionDatos();
-  const [tareas, setTareas] = useState([]);
-  const [cargando, setCargando] = useState(true);
-
-  // useFocusEffect (no useEffect): recarga cada vez que el tab gana foco
-  useFocusEffect(
-    useCallback(() => {
-      // Liga esta recarga a `versionDatos`: se repite cuando llegan datos de la nube
-      if (versionDatos < 0) return;
-      let activo = true;
-      (async () => {
-        await resetDiarioSiNecesario();
-        const data = await getTareas();
-        if (activo) {
-          setTareas(data);
-          setCargando(false);
-        }
-      })();
-      return () => {
-        activo = false;
-      };
-    }, [versionDatos]),
-  );
+  const {
+    datos: tareas,
+    setDatos: setTareas,
+    cargando,
+    error,
+    reintentar,
+  } = useCargaEnFoco(leerTareas, []);
 
   async function agregar(tarea) {
     const nueva = await saveTarea(tarea);
@@ -42,19 +30,16 @@ export function useTareas() {
   }
 
   async function toggle(id) {
-    const actualizadas = await toggleTarea(id);
-    setTareas(actualizadas);
+    setTareas(await toggleTarea(id));
   }
 
   async function editar(id, cambios) {
-    const actualizadas = await updateTarea(id, cambios);
-    setTareas(actualizadas);
+    setTareas(await updateTarea(id, cambios));
   }
 
   async function eliminar(id) {
-    const filtradas = await deleteTarea(id);
-    setTareas(filtradas);
+    setTareas(await deleteTarea(id));
   }
 
-  return { tareas, cargando, agregar, toggle, editar, eliminar };
+  return { tareas, cargando, error, reintentar, agregar, toggle, editar, eliminar };
 }

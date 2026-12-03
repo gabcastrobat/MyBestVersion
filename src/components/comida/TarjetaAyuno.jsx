@@ -5,7 +5,7 @@ import { estadoAyuno, formatoDuracion } from "../../comida/calculos";
 import { colors } from "../../constants/colors";
 import { Chips } from "../Chips";
 
-const MORADO = "#C6A8FF";
+const MORADO = colors.accent;
 const PLANES = [12, 14, 16, 18, 20].map((h) => ({
   valor: String(h),
   texto: `${h}:${24 - h}`,

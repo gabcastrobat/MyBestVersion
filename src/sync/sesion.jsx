@@ -2,6 +2,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { reprogramarAlarmas } from "../storage/programadorAlarmas";
+import {
+  cancelarRecordatoriosHabitos,
+  reprogramarRecordatoriosHabitos,
+} from "../storage/recordatoriosHabitos";
 import almacen from "./almacen";
 import { llamar } from "./api";
 import {
@@ -33,6 +37,8 @@ export function SesionProvider({ children }) {
     if (claves.includes("alarmas")) {
       reprogramarAlarmas().catch((e) => console.log("Error programando alarmas:", e));
     }
+    // Hábitos creados, editados o borrados en otro dispositivo
+    if (claves.includes("plan_mejora")) reprogramarRecordatoriosHabitos();
   }, []);
 
   const olvidarSesion = useCallback(async () => {
@@ -92,6 +98,7 @@ export function SesionProvider({ children }) {
     await sincronizarAhora();
     await completarPerfil(u);
     reprogramarAlarmas().catch(() => {});
+    reprogramarRecordatoriosHabitos();
     setVersionDatos((v) => v + 1);
   }
 
@@ -106,6 +113,35 @@ export function SesionProvider({ children }) {
       entrar: (email, password) => entrarCon("/auth/login", { email, password }),
       registrarse: (nombre, email, password) =>
         entrarCon("/auth/registro", { nombre, email, password }),
+      /**
+       * Cambia la contraseña. El servidor invalida los tokens viejos (los
+       * otros dispositivos tendrán que volver a entrar) y devuelve uno nuevo.
+       */
+      async cambiarPassword(actual, nueva) {
+        const { token } = await llamar("/auth/password", {
+          metodo: "POST",
+          token: tokenRef.current,
+          cuerpo: { actual, nueva },
+        });
+        await guardarToken(token);
+        activar(token, usuario);
+      },
+      /**
+       * Borra la cuenta y todos sus datos en la nube, y deja el dispositivo
+       * limpio. No se puede deshacer.
+       */
+      async borrarCuenta(password) {
+        await llamar("/auth/cuenta", {
+          metodo: "DELETE",
+          token: tokenRef.current,
+          cuerpo: { password },
+        });
+        await borrarDatosLocales();
+        await olvidarSesion();
+        await reprogramarAlarmas().catch(() => {});
+        await cancelarRecordatoriosHabitos().catch(() => {});
+        setVersionDatos((v) => v + 1);
+      },
       /**
        * Cierra la sesión y borra los datos de este dispositivo (quedan en la
        * nube). Lanza si hay cambios sin subir, salvo con { forzar: true }.
@@ -122,11 +158,12 @@ export function SesionProvider({ children }) {
         await borrarDatosLocales();
         await olvidarSesion();
         await reprogramarAlarmas().catch(() => {});
+        await cancelarRecordatoriosHabitos().catch(() => {});
         setVersionDatos((v) => v + 1);
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [estado, usuario, versionDatos, sincronizando, ultimaSync, sincronizarAhora, olvidarSesion],
+    [estado, usuario, versionDatos, sincronizando, ultimaSync, sincronizarAhora, olvidarSesion, activar],
   );
 
   return <SesionContext.Provider value={valor}>{children}</SesionContext.Provider>;
@@ -135,7 +172,7 @@ export function SesionProvider({ children }) {
 // Si el perfil está vacío, se llena con los datos de la cuenta
 async function completarPerfil(u) {
   const raw = await almacen.getItem("perfil");
-  const perfil = raw ? JSON.parse(raw) : { nombre: "", email: "", telefono: "", foto: null };
+  const perfil = raw ? JSON.parse(raw) : { nombre: "", email: "", telefono: "" };
   if (perfil.nombre && perfil.email) return;
   await almacen.setItem(
     "perfil",

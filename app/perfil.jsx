@@ -2,8 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
-  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,30 +11,33 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { borrarFoto, guardarFoto } from "../src/armario/imagenes";
+import { Avatar } from "../src/components/Avatar";
 import { SeccionCuenta } from "../src/components/SeccionCuenta";
 import { colors } from "../src/constants/colors.js";
 import { usePerfil } from "../src/hooks/usePerfil";
 import { usePlan } from "../src/hooks/usePlan";
 import { useTareas } from "../src/hooks/useTareas";
 import { habitosDeHoy } from "../src/storage/plan";
+import { useSesion } from "../src/sync/sesion";
 import { hoy } from "../src/utils/fechas";
+
+const VACIO = { nombre: "", telefono: "", foto: null };
 
 export default function PerfilScreen() {
   const { perfil, guardar } = usePerfil();
+  const { usuario } = useSesion();
   const { plan } = usePlan();
   const habitos = plan ? habitosDeHoy(plan) : [];
   const { tareas } = useTareas();
   const [editando, setEditando] = useState(false);
-  const [form, setForm] = useState({
-    nombre: "",
-    email: "",
-    telefono: "",
-    foto: null,
-  });
+  const [guardandoFoto, setGuardandoFoto] = useState(false);
+  const [form, setForm] = useState(VACIO);
 
+  // Mientras editas, lo que llegue de la nube NO pisa lo que estás escribiendo
   useEffect(() => {
-    setForm(perfil);
-  }, [perfil]);
+    if (!editando) setForm(perfil);
+  }, [perfil, editando]);
 
   async function pickImage() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -48,19 +51,33 @@ export default function PerfilScreen() {
       aspect: [1, 1],
       quality: 0.7,
     });
-    if (!result.canceled) {
-      setForm((prev) => ({ ...prev, foto: result.assets[0].uri }));
+    if (result.canceled) return;
+    // La uri del selector es temporal (el sistema la borra): se copia a la
+    // carpeta de la app para que la foto no desaparezca.
+    setGuardandoFoto(true);
+    try {
+      const uri = await guardarFoto(result.assets[0].uri, "foto", "perfil");
+      setForm((prev) => ({ ...prev, foto: uri }));
+    } finally {
+      setGuardandoFoto(false);
     }
   }
 
   async function handleGuardar() {
-    await guardar(form);
+    await guardar({ ...form, nombre: form.nombre.trim() });
+    // La foto anterior ya no se usa: se borra para no llenar el teléfono
+    if (perfil.foto && perfil.foto !== form.foto) borrarFoto(perfil.foto, "perfil");
+    setEditando(false);
+  }
+
+  function cancelarEdicion() {
+    // Una foto elegida pero no guardada queda huérfana: se borra
+    if (form.foto && form.foto !== perfil.foto) borrarFoto(form.foto, "perfil");
     setEditando(false);
   }
 
   const foto = editando ? form.foto : perfil.foto;
-  const nombre = perfil.nombre || "Tu nombre";
-  const inicial = nombre.charAt(0).toUpperCase();
+  const nombre = perfil.nombre || usuario?.nombre || "Tu nombre";
 
   const habitosHechosHoy = habitos.filter((h) => h.dias[hoy()]).length;
   const tareasPendientes = tareas.filter((t) => !t.completada).length;
@@ -70,32 +87,42 @@ export default function PerfilScreen() {
       style={styles.container}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
     >
       {/* Header */}
       <View style={styles.headerBox}>
         <TouchableOpacity
-          onPress={editando ? pickImage : null}
+          onPress={editando ? pickImage : undefined}
+          disabled={!editando || guardandoFoto}
           style={styles.avatarContainer}
+          accessibilityRole={editando ? "button" : undefined}
+          accessibilityLabel={editando ? "Cambiar foto de perfil" : undefined}
         >
-          {foto ? (
-            <Image source={{ uri: foto }} style={styles.avatar} />
-          ) : (
-            <View style={styles.avatarPlaceholder}>
-              <Text style={styles.avatarInitial}>{inicial}</Text>
-            </View>
-          )}
+          <Avatar foto={foto} nombre={nombre} tamano={100} />
           {editando && (
             <View style={styles.avatarOverlay}>
-              <Ionicons name="camera-outline" size={18} color="#fff" />
+              {guardandoFoto ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <Ionicons name="camera-outline" size={18} color="#fff" />
+              )}
             </View>
           )}
         </TouchableOpacity>
+        {editando && foto ? (
+          <TouchableOpacity
+            onPress={() => setForm((prev) => ({ ...prev, foto: null }))}
+            accessibilityRole="button"
+          >
+            <Text style={styles.quitarFoto}>Quitar foto</Text>
+          </TouchableOpacity>
+        ) : null}
 
         {!editando && (
           <>
             <Text style={styles.nombreDisplay}>{nombre}</Text>
-            {perfil.email ? (
-              <Text style={styles.emailDisplay}>{perfil.email}</Text>
+            {usuario?.email ? (
+              <Text style={styles.emailDisplay}>{usuario.email}</Text>
             ) : null}
           </>
         )}
@@ -106,12 +133,14 @@ export default function PerfilScreen() {
         <View style={styles.statsRow}>
           <View style={styles.statCard}>
             <Text style={styles.statNum}>{habitos.length}</Text>
-            <Text style={styles.statLabel}>Hábitos</Text>
+            <Text style={styles.statLabel}>Hábitos activos</Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.statCard}>
-            <Text style={styles.statNum}>{habitosHechosHoy}</Text>
-            <Text style={styles.statLabel}>Completadas</Text>
+            <Text style={[styles.statNum, { color: colors.success }]}>
+              {habitosHechosHoy}/{habitos.length}
+            </Text>
+            <Text style={styles.statLabel}>Hábitos hoy</Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.statCard}>
@@ -123,7 +152,7 @@ export default function PerfilScreen() {
             >
               {tareasPendientes}
             </Text>
-            <Text style={styles.statLabel}>Pendientes</Text>
+            <Text style={styles.statLabel}>Tareas pendientes</Text>
           </View>
         </View>
       )}
@@ -150,35 +179,10 @@ export default function PerfilScreen() {
                 }
                 placeholder="Tu nombre"
                 placeholderTextColor={colors.textMuted}
+                autoCapitalize="words"
               />
             ) : (
               <Text style={styles.campoValor}>{perfil.nombre || "—"}</Text>
-            )}
-          </View>
-        </View>
-
-        <View style={styles.separator} />
-
-        <View style={styles.campo}>
-          <Ionicons
-            name="mail-outline"
-            size={18}
-            color={colors.textSecondary}
-            style={styles.campoIcon}
-          />
-          <View style={styles.campoContent}>
-            <Text style={styles.campoLabel}>Email</Text>
-            {editando ? (
-              <TextInput
-                style={styles.input}
-                value={form.email}
-                onChangeText={(v) => setForm((prev) => ({ ...prev, email: v }))}
-                placeholder="tu@email.com"
-                placeholderTextColor={colors.textMuted}
-                keyboardType="email-address"
-              />
-            ) : (
-              <Text style={styles.campoValor}>{perfil.email || "—"}</Text>
             )}
           </View>
         </View>
@@ -217,24 +221,25 @@ export default function PerfilScreen() {
         <View style={styles.botonesRow}>
           <TouchableOpacity
             style={styles.botonSecundario}
-            onPress={() => {
-              setForm(perfil);
-              setEditando(false);
-            }}
+            onPress={cancelarEdicion}
+            accessibilityRole="button"
           >
             <Text style={styles.botonSecundarioText}>Cancelar</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.boton} onPress={handleGuardar}>
+          <TouchableOpacity
+            style={styles.boton}
+            onPress={handleGuardar}
+            disabled={guardandoFoto}
+            accessibilityRole="button"
+          >
             <Text style={styles.botonText}>Guardar</Text>
           </TouchableOpacity>
         </View>
       ) : (
         <TouchableOpacity
           style={styles.botonEditar}
-          onPress={() => {
-            setForm(perfil);
-            setEditando(true);
-          }}
+          onPress={() => setEditando(true)}
+          accessibilityRole="button"
         >
           <Ionicons name="pencil-outline" size={18} color={colors.background} />
           <Text style={styles.botonText}>Editar perfil</Text>
@@ -252,18 +257,6 @@ const styles = StyleSheet.create({
 
   headerBox: { alignItems: "center", marginBottom: 20, marginTop: 8 },
   avatarContainer: { position: "relative", marginBottom: 14 },
-  avatar: { width: 100, height: 100, borderRadius: 50 },
-  avatarPlaceholder: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: colors.card,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.5,
-    borderColor: colors.border,
-  },
-  avatarInitial: { fontSize: 40, color: colors.text, fontWeight: "700" },
   avatarOverlay: {
     position: "absolute",
     bottom: 0,
@@ -282,6 +275,12 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   emailDisplay: { fontSize: 13, color: colors.textSecondary },
+  quitarFoto: {
+    color: colors.danger,
+    fontSize: 13,
+    marginBottom: 6,
+    padding: 6,
+  },
 
   statsRow: {
     flexDirection: "row",

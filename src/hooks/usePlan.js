@@ -1,10 +1,7 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import {
-  cancelarRecordatorio,
-  programarRecordatorio,
-} from "../storage/notificaciones";
 import * as storage from "../storage/plan";
+import { sincronizarRecordatorioHabito as sincronizarRecordatorio } from "../storage/recordatoriosHabitos";
 import { useVersionDatos } from "../sync/sesion";
 
 // Hook de hábitos + plan de mejora (rutinas y hábitos ancla ya son lo mismo).
@@ -52,15 +49,8 @@ export function usePlan() {
     return nuevo;
   }
 
-  // Un hábito con hora tiene recordatorio diario; sin hora (o ya automático,
-  // o eliminado) no. El id del hábito es el id de la notificación.
-  async function sincronizarRecordatorio(plan, id) {
-    await cancelarRecordatorio(id);
-    const h = plan.habitos.find((x) => x.id === id);
-    if (h?.hora && h.estado === "activo") {
-      await programarRecordatorio(h.id, h.nombre, h.hora);
-    }
-  }
+  // Un hábito con hora tiene recordatorio (diario o en sus días fijos); sin
+  // hora, ya automático o eliminado, no. Ver storage/recordatoriosHabitos.js
 
   return {
     plan,
@@ -88,7 +78,10 @@ export function usePlan() {
     // Estos dos pueden fallar (regla de los 3 hábitos): el error sube a la pantalla
     hacerAncla: (id) => ejecutar(storage.hacerAncla, id),
     promover: (colaId, datos) => ejecutar(storage.promoverAAncla, colaId, datos),
-    quitarAncla: (id) => ejecutar(storage.quitarAncla, id),
+    quitarAncla: async (id) => {
+      const nuevo = await ejecutar(storage.quitarAncla, id);
+      await sincronizarRecordatorio(nuevo, id);
+    },
     devolverACola: async (id) => {
       const nuevo = await ejecutar(storage.devolverACola, id);
       await sincronizarRecordatorio(nuevo, id);

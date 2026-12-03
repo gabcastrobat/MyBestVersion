@@ -1,7 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   borrarPendientes,
-  CLAVES_SINCRONIZADAS,
+  CLAVES_LOCALES_DE_CUENTA,
+  clavesSincronizadasLocales,
+  esSincronizada,
   escucharCambios,
   leerPendientes,
   limpiarPendientes,
@@ -17,7 +19,10 @@ import { llamar } from "./api";
 
 const K_CURSOR = "__sync_version"; // última versión del servidor ya aplicada
 const K_USUARIO = "__sync_usuario"; // dueño de los datos guardados aquí
-const LOTE = 50;
+const LOTE = 50; // claves por envío
+// Bytes por envío: el servidor acepta hasta 4 MB. Una clave grande viaja sola.
+const MAX_BYTES_LOTE = 3_500_000;
+const MAX_BYTES_SERVIDOR = 4 * 1024 * 1024;
 const ESPERA_SUBIDA_MS = 2000;
 
 let token = null;
@@ -59,20 +64,47 @@ function parsear(raw) {
   }
 }
 
+/**
+ * Sube lo pendiente en lotes que no pasan de MAX_BYTES_LOTE. Devuelve las
+ * claves que no se pueden subir por ser más grandes de lo que acepta el
+ * servidor (se quedan pendientes y en el teléfono; no se pierden).
+ */
 async function subir() {
   const pendientes = await leerPendientes();
-  const claves = Object.keys(pendientes);
-  for (let i = 0; i < claves.length; i += LOTE) {
-    const lote = claves.slice(i, i + LOTE);
-    const valores = await AsyncStorage.multiGet(lote);
+  const valores = await AsyncStorage.multiGet(Object.keys(pendientes));
+  const muyGrandes = [];
+  let lote = [];
+  let bytes = 0;
+
+  const enviar = async () => {
+    if (lote.length === 0) return;
     const { versiones } = await llamar("/sync", {
       metodo: "POST",
       token,
-      cuerpo: { cambios: valores.map(([clave, raw]) => ({ clave, valor: parsear(raw) })) },
+      cuerpo: { cambios: lote.map(({ clave, valor }) => ({ clave, valor })) },
     });
     Object.assign(subidasPropias, versiones);
-    await limpiarPendientes(Object.fromEntries(lote.map((k) => [k, pendientes[k]])));
+    await limpiarPendientes(
+      Object.fromEntries(lote.map(({ clave }) => [clave, pendientes[clave]])),
+    );
+    lote = [];
+    bytes = 0;
+  };
+
+  for (const [clave, raw] of valores) {
+    // Tamaño aproximado de lo que viaja (el JSON guardado + la clave)
+    const tam = (raw?.length ?? 4) + clave.length + 32;
+    if (tam > MAX_BYTES_SERVIDOR) {
+      muyGrandes.push(clave);
+      continue;
+    }
+    if (lote.length >= LOTE || bytes + tam > MAX_BYTES_LOTE) await enviar();
+    lote.push({ clave, valor: parsear(raw) });
+    bytes += tam;
   }
+  await enviar();
+  if (muyGrandes.length) console.log("Sync: claves demasiado grandes:", muyGrandes);
+  return muyGrandes;
 }
 
 /** Aplica lo que cambió en la nube. Devuelve las claves que cambiaron aquí. */
@@ -83,7 +115,7 @@ async function bajar({ desdeCero = false, respaldar = false } = {}) {
   const cambiadas = [];
 
   for (const { clave, valor, version: v } of cambios) {
-    if (!CLAVES_SINCRONIZADAS.has(clave) || pendientes[clave]) continue;
+    if (!esSincronizada(clave) || pendientes[clave]) continue;
     if (subidasPropias[clave] === v) continue;
     const nuevo = valor == null ? null : JSON.stringify(valor);
     const actual = await AsyncStorage.getItem(clave);
@@ -111,13 +143,17 @@ export function sincronizar() {
   enCurso = (async () => {
     try {
       const cambiadas = new Set(await prepararCuenta());
+      let muyGrandes = [];
       do {
         otraVez = false;
-        await subir();
+        muyGrandes = await subir();
         (await bajar()).cambiadas.forEach((k) => cambiadas.add(k));
       } while (otraVez);
       if (cambiadas.size) alBajar([...cambiadas]);
-      return { ok: true };
+      const aviso = muyGrandes.length
+        ? `Algunos datos son demasiado grandes para subirlos (${muyGrandes.join(", ")}). Siguen guardados en este teléfono.`
+        : null;
+      return { ok: true, aviso };
     } catch (e) {
       if (e?.status === 401) alExpirar();
       else console.log("Sync:", e?.message);
@@ -143,7 +179,7 @@ async function prepararCuenta() {
   if (previo) await borrarDatosLocales();
 
   const { cambiadas, enLaNube } = await bajar({ desdeCero: true, respaldar: true });
-  const locales = (await AsyncStorage.multiGet([...CLAVES_SINCRONIZADAS]))
+  const locales = (await AsyncStorage.multiGet(await clavesSincronizadasLocales()))
     .filter(([k, v]) => v != null && !enLaNube.has(k))
     .map(([k]) => k);
   await borrarPendientes();
@@ -165,6 +201,11 @@ export async function subirTodo() {
 
 /** Borra del dispositivo los datos de la cuenta (siguen en la nube). */
 export async function borrarDatosLocales() {
-  await AsyncStorage.multiRemove([...CLAVES_SINCRONIZADAS, K_CURSOR, K_USUARIO]);
+  await AsyncStorage.multiRemove([
+    ...(await clavesSincronizadasLocales()),
+    ...CLAVES_LOCALES_DE_CUENTA,
+    K_CURSOR,
+    K_USUARIO,
+  ]);
   await borrarPendientes();
 }

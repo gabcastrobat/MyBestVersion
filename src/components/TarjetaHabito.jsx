@@ -3,9 +3,17 @@ import * as Haptics from "expo-haptics";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { colors } from "../constants/colors";
 import { CATEGORIAS } from "../constants/planMejora";
-import { diasEstaSemana, racha } from "../storage/plan";
+import { textoDias } from "../storage/alarmas";
+import {
+  diasEstaSemana,
+  racha,
+  ultimos7Dias,
+  unidadRacha,
+} from "../storage/plan";
 import { hoy } from "../utils/fechas";
 import { FilaMarcable } from "./FilaMarcable";
+
+const LETRA_DIA = ["D", "L", "M", "X", "J", "V", "S"]; // por getDay()
 
 /**
  * Tarjeta de un hábito (Hoy y Hábitos). Dos formas:
@@ -15,24 +23,29 @@ import { FilaMarcable } from "./FilaMarcable";
  * @param {Object}    habito
  * @param {Function}  onMarcar - recibe "completo" | "minimo"
  * @param {ReactNode} acciones - botones extra a la derecha (menú ⋯, etc.)
+ * @param {boolean}   semana   - muestra el mini mapa de los últimos 7 días
  */
-export function TarjetaHabito({ habito, onMarcar, acciones }) {
+export function TarjetaHabito({ habito, onMarcar, acciones, semana = false }) {
   const fecha = hoy();
   const marca = habito.dias[fecha]; // "completo" | "minimo" | undefined
   const hecho = !!marca;
   const cfg = CATEGORIAS[habito.categoria] ?? CATEGORIAS.General;
-  const dias = racha(habito);
+  const n = racha(habito);
+  const enSemanas = unidadRacha(habito) === "semanas";
   const enSemana = diasEstaSemana(habito);
+  const fijos = habito.diasProgramados?.length ? habito.diasProgramados : null;
 
   const meta = [
     habito.hora,
     habito.categoria,
     habito.ancla ? "Ancla" : null,
+    fijos ? textoDias(fijos) : null,
     habito.metaSemanal < 7 ? `${enSemana}/${habito.metaSemanal} esta semana` : null,
-    dias > 0 ? `🔥 ${dias} día${dias === 1 ? "" : "s"}` : null,
+    n > 0 ? `🔥 ${textoRacha(n, enSemanas, !!fijos)}` : null,
   ]
     .filter(Boolean)
     .join(" · ");
+  const mapa = semana ? <MapaSemana habito={habito} /> : null;
 
   function marcar(tipo) {
     if (marca !== tipo)
@@ -60,6 +73,7 @@ export function TarjetaHabito({ habito, onMarcar, acciones }) {
           {habito.nombre}
         </Text>
         <Text style={styles.meta}>{meta}</Text>
+        {mapa}
       </FilaMarcable>
     );
   }
@@ -77,6 +91,7 @@ export function TarjetaHabito({ habito, onMarcar, acciones }) {
           <Text style={styles.meta}>
             {meta ? `${meta} · ` : ""}Mínimo: {habito.minimo}
           </Text>
+          {mapa}
         </View>
         {acciones}
       </View>
@@ -118,8 +133,66 @@ export function TarjetaHabito({ habito, onMarcar, acciones }) {
   );
 }
 
+// "3 días", "2 semanas" o, con días fijos, "4 veces seguidas"
+function textoRacha(n, enSemanas, fijos) {
+  if (enSemanas) return `${n} semana${n === 1 ? "" : "s"}`;
+  if (fijos) return n === 1 ? "1 vez" : `${n} veces seguidas`;
+  return `${n} día${n === 1 ? "" : "s"}`;
+}
+
+/**
+ * Los últimos 7 días del hábito en puntitos: verde = hecho, amarillo =
+ * versión mínima, gris = tocaba y no se hizo, borde = no tocaba ese día.
+ */
+function MapaSemana({ habito }) {
+  const dias = ultimos7Dias(habito);
+  const hechos = dias.filter((d) => d.marca).length;
+  return (
+    <View
+      style={styles.mapa}
+      accessible
+      accessibilityLabel={`Últimos 7 días: ${hechos} cumplidos`}
+    >
+      {dias.map((d) => {
+        const [a, m, dd] = d.fecha.split("-").map(Number);
+        const letra = LETRA_DIA[new Date(a, m - 1, dd).getDay()];
+        return (
+          <View key={d.fecha} style={styles.mapaDia}>
+            <View
+              style={[
+                styles.punto,
+                !d.toca && !d.marca && styles.puntoLibre,
+                d.marca === "completo" && { backgroundColor: colors.success },
+                d.marca === "minimo" && { backgroundColor: colors.warning },
+              ]}
+            />
+            <Text style={[styles.letra, d.fecha === hoy() && styles.letraHoy]}>
+              {letra}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   fila: { padding: 14, gap: 12 },
+  mapa: { flexDirection: "row", gap: 6, marginTop: 8 },
+  mapaDia: { alignItems: "center", gap: 2 },
+  punto: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: colors.input,
+  },
+  puntoLibre: {
+    backgroundColor: "transparent",
+    borderWidth: 1,
+    borderColor: colors.input,
+  },
+  letra: { fontSize: 9, color: colors.textMuted },
+  letraHoy: { color: colors.text, fontWeight: "700" },
   check: {
     width: 24,
     height: 24,
