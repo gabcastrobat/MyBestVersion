@@ -11,6 +11,25 @@ import { espacio, radio, tipo } from "../src/constants/tema";
 // `nuevo: true` muestra la etiqueta NUEVO hasta que la abras la primera vez.
 const GRUPOS = [
   {
+    titulo: "Organiza tu día",
+    destinos: [
+      {
+        ruta: "/midia",
+        icono: "sunny-outline",
+        titulo: "Mi día",
+        sub: "El guion de tu día: desayunar, tender la cama... con avisos",
+        nuevo: true,
+      },
+      {
+        ruta: "/listas",
+        icono: "cart-outline",
+        titulo: "Listas",
+        sub: "Lo que hay que comprar o llevar, con recordatorio",
+        nuevo: true,
+      },
+    ],
+  },
+  {
     titulo: "Cuerpo",
     destinos: [
       {

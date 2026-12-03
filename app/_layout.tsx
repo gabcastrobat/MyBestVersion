@@ -12,10 +12,11 @@ import { useNotificationObserver } from "../src/hooks/useNotificationObserver";
 import { pedirPermisos } from "../src/storage/notificaciones";
 import { reprogramarAlarmas } from "../src/storage/programadorAlarmas";
 import { reprogramarRecordatorioBitacora } from "../src/storage/recordatorioBitacora";
+import { reprogramarOrganizar } from "../src/storage/recordatoriosOrganizar";
 import { SesionProvider, useSesion, useVersionDatos } from "../src/sync/sesion";
 
 // Las 5 pestañas visibles, en el orden en que aparecen en la barra.
-// Lo demás (Bitácoras, Comida, Personaje, Plan, Gym, Alarmas, Gastos, Armario,
+// Lo demás (Mi día, Listas, Bitácoras, Comida, Personaje, Plan, Gym, Alarmas, Gastos, Armario,
 // Perfil) se llega desde "Más" (Personaje también desde la tarjeta de Hoy).
 // `sinBarra`: la pantalla dibuja su propio encabezado (Hoy tiene el saludo).
 const PESTANAS = [
@@ -31,6 +32,8 @@ const PESTANAS = [
 // `atras: true` les agrega una flecha de volver en el encabezado.
 // "entreno" (entreno en curso) no la lleva: no se debe abandonar por error.
 const OCULTAS = [
+  { name: "midia", title: "Mi día", atras: true },
+  { name: "listas", title: "Listas", atras: true },
   { name: "bitacoras", title: "Bitácoras", atras: true },
   { name: "comida", title: "Comida", atras: true },
   { name: "personaje", title: "Personaje", atras: true },
@@ -92,6 +95,9 @@ function AppPrincipal() {
   useEffect(() => {
     if (versionDatos < 0) return;
     reprogramarRecordatorioBitacora();
+    // Mi día y Listas: los avisos de un solo día se van venciendo y los
+    // cambios de otro dispositivo deben verse aquí
+    reprogramarOrganizar();
   }, [versionDatos]);
 
   useEffect(() => {

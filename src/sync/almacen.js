@@ -17,6 +17,8 @@ export const CLAVES_SINCRONIZADAS = new Set([
   "alarmas",
   "actividades",
   "tareas",
+  "mi_dia",
+  "listas",
   "plan_mejora",
   "gym_plantillas",
   "gym_sesiones",

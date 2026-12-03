@@ -9,8 +9,10 @@ dispositivo con AsyncStorage.
 | Tab      | Qué hace |
 | -------- | -------- |
 | Hoy      | Saludo con tu foto, personaje con el progreso del día y el cuy, widgets de comida, agua y gasto, hábitos agrupados por mañana/tarde/noche y tareas |
-| Más      | Menú con Mi plan, Gym, Alarmas, Gastos y Perfil (las pestañas de la barra son Hoy, Hábitos, Tareas, Calendario y Más) |
+| Más      | Menú con Mi día, Listas, Mi plan, Gym, Alarmas, Gastos y Perfil (las pestañas de la barra son Hoy, Hábitos, Tareas, Calendario y Más) |
 | Hábitos  | Rutinas y hábitos ancla unificados: hora con recordatorio (opcional), versión mínima, días fijos (L–D) o meta de días por semana, mapa de los últimos 7 días y máx. 3 hábitos ancla; incluye la cola de metas por área y el historial |
+| Mi día   | El guion del día con cosas cortas (tender la cama, desayunar...): rutina de todos los días + lo de solo hoy/mañana, agrupado por mañana/tarde/noche, con aviso opcional a la hora; ideas rápidas y una rutina base para arrancar (desde Más o Hoy) |
+| Listas   | Listas de compras y de cosas para llevar: plantillas (mercado, gym, universidad, viaje), varios ítems con comas, desmarcar todo para reutilizarla y recordatorio único con fecha y hora (desde Más o Hoy) |
 | Tareas   | Tareas con prioridad: tocar para completar, mantener para editar, deslizar para borrar; abajo, lo completado los últimos días |
 | Calendario | Hábitos, tareas, entrenos, enfoque, bitácoras, comidas y gastos de cada día, y el año en cuadritos (mapa de calor con días activos y mejor racha) |
 | Gastos   | Por día / semana / mes con navegación a periodos anteriores, gráfico por categoría, presupuesto mensual (cuánto queda por día) y barras de los últimos 6 meses; tocar un gasto para editarlo y registrar gastos de días pasados |
@@ -82,6 +84,21 @@ Frecuencia: `diasProgramados` (ej. `[1, 3, 5]` = lun, mié, vie; `null` = todos
 los días) o `metaSemanal` (N veces por semana, cualquier día). Con días fijos
 el recordatorio se programa solo esos días y la racha salta los días libres;
 con meta semanal la racha se cuenta en semanas cumplidas.
+
+### Mi día y Listas
+
+Van aparte de Tareas y Hábitos: no dan XP ni llevan racha.
+
+- **Mi día** (`mi_dia`, `src/storage/miDia.js`): `rutina` (se repite cada día),
+  `extras[fecha]` (solo ese día) y `hechos[fecha]`. Igual que los hábitos, marcar
+  escribe por fecha: no hay reset a medianoche. Se guardan 30 días hacia atrás.
+  `hora` ubica el ítem en el día; `avisar` además manda notificación.
+- **Listas** (`listas`, `src/storage/listas.js`): `tipo` compras o llevar, ítems
+  marcables y `recordatorio` (ISO) para un aviso único.
+- **Avisos** (`src/storage/recordatoriosOrganizar.js`): ids `midia:<id>` (DAILY
+  para la rutina, DATE para lo de un día) y `lista:<id>` (DATE, el texto dice lo
+  que falta). Se rehacen al cambiar algo, al abrir la app y al llegar datos de
+  otro dispositivo; se borran al cerrar sesión.
 
 ### Gamificación (estilo Habitica)
 
