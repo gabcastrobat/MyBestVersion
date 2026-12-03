@@ -47,6 +47,9 @@ function aDate(fecha) {
  * -1 = el anterior, etc. Devuelve { desde, hasta } en "YYYY-MM-DD"
  * (hasta = primer día que YA NO entra) y el texto para mostrar.
  */
+// Solo la primera letra en mayúscula ("Diciembre de 2026", no "De")
+const mayuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
 function periodo(vista, desplazamiento) {
   if (vista === "Día") {
     const desde = sumarDias(hoy(), desplazamiento);
@@ -55,11 +58,13 @@ function periodo(vista, desplazamiento) {
         ? "Hoy"
         : desplazamiento === -1
           ? "Ayer"
-          : aDate(desde).toLocaleDateString("es-CO", {
-              weekday: "short",
-              day: "numeric",
-              month: "short",
-            });
+          : mayuscula(
+              aDate(desde).toLocaleDateString("es-CO", {
+                weekday: "short",
+                day: "numeric",
+                month: "short",
+              }),
+            );
     return { desde, hasta: sumarDias(desde, 1), texto };
   }
   if (vista === "Semana") {
@@ -78,7 +83,9 @@ function periodo(vista, desplazamiento) {
   const base = new Date();
   const inicio = new Date(base.getFullYear(), base.getMonth() + desplazamiento, 1);
   const siguiente = new Date(inicio.getFullYear(), inicio.getMonth() + 1, 1);
-  const texto = inicio.toLocaleDateString("es-CO", { month: "long", year: "numeric" });
+  const texto = mayuscula(
+    inicio.toLocaleDateString("es-CO", { month: "long", year: "numeric" }),
+  );
   return { desde: fechaLocal(inicio), hasta: fechaLocal(siguiente), texto };
 }
 
@@ -576,7 +583,6 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 15,
     fontWeight: "600",
-    textTransform: "capitalize",
   },
 
   lista: { padding: espacio.lg, paddingTop: espacio.sm, paddingBottom: 100 },

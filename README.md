@@ -12,10 +12,11 @@ dispositivo con AsyncStorage.
 | Más      | Menú con Mi plan, Gym, Alarmas, Gastos y Perfil (las pestañas de la barra son Hoy, Hábitos, Tareas, Calendario y Más) |
 | Hábitos  | Rutinas y hábitos ancla unificados: hora con recordatorio (opcional), versión mínima, días fijos (L–D) o meta de días por semana, mapa de los últimos 7 días y máx. 3 hábitos ancla; incluye la cola de metas por área y el historial |
 | Tareas   | Tareas con prioridad: tocar para completar, mantener para editar, deslizar para borrar; abajo, lo completado los últimos días |
-| Calendario | Hábitos, tareas, entrenos, bitácoras, comidas y gastos de cada día |
-| Gastos   | Por día / semana / mes con navegación a periodos anteriores, gráfico por categoría, tocar un gasto para editarlo y registrar gastos de días pasados |
-| Perfil   | Nombre, teléfono y foto; cuenta: sincronizar, cambiar contraseña, exportar tus datos (JSON), cerrar sesión y borrar la cuenta |
-| Mi plan  | Victorias rápidas y revisión semanal (acceso desde Más) |
+| Calendario | Hábitos, tareas, entrenos, enfoque, bitácoras, comidas y gastos de cada día, y el año en cuadritos (mapa de calor con días activos y mejor racha) |
+| Gastos   | Por día / semana / mes con navegación a periodos anteriores, gráfico por categoría, presupuesto mensual (cuánto queda por día) y barras de los últimos 6 meses; tocar un gasto para editarlo y registrar gastos de días pasados |
+| Enfoque  | Pomodoro: bloques de 15–60 min con descansos, ligados a una tarea si quieres; aviso al terminar y XP (desde Más) |
+| Perfil   | Nombre, teléfono y foto; cuenta: sincronizar, cambiar contraseña, bloqueo con huella, exportar tus datos (JSON), cerrar sesión y borrar la cuenta |
+| Mi plan  | Victorias rápidas, resumen de la semana con IA y revisión semanal (acceso desde Más) |
 | Comida   | Estilo BitePal: calorías y macros con foto o texto (IA), agua, ayuno intermitente, peso, metas calculadas y el cuy como compañero (acceso desde Más) |
 | Personaje | Gamificación estilo Habitica: nivel, XP, oro, vida, tienda de recompensas propias y logros (desde Más o la tarjeta de Hoy) |
 
@@ -38,6 +39,7 @@ app/api/*+api.ts  →  src/server/*  →  Neon (Postgres)
 - **Cuentas**: `POST /api/auth/registro`, `POST /api/auth/login`, `GET /api/auth/yo`,
   `POST /api/auth/password` (`{actual, nueva}` → token nuevo) y
   `DELETE /api/auth/cuenta` (`{password}`: borra la cuenta y todos sus datos).
+  `POST /api/resumen/semana` (`{datos}` → resumen con IA; ver abajo).
   Contraseñas con PBKDF2-SHA256 + sal; la sesión es un JWT (180 días) guardado
   con `expo-secure-store`. Sin sesión, la app muestra `PantallaCuenta`.
   Cambiar la contraseña invalida los tokens anteriores (`password_cambiado_en`).
@@ -94,7 +96,12 @@ src/juego/reglas.js, logros.js   →  src/storage/personaje.js  →  usePersonaj
   victorias rápidas y bitácoras (+8 XP / +4 oro).
   Cada premio se guarda con una clave `tipo:id:fecha`: desmarcar lo devuelve exacto
   y no se puede cobrar dos veces. Tope diario (`TOPE_DIARIO`): 10 tareas,
-  5 victorias y 1 bitácora con premio; pasado el tope se marcan igual, sin XP.
+  5 victorias, 1 bitácora y 6 bloques de enfoque con premio; pasado el tope se
+  marcan igual, sin XP.
+- **Jefe semanal** (`src/juego/jefe.js`): cada lunes llega uno (rota entre 7)
+  con 200 + 20 × nivel de vida. Cada punto de XP ganado le quita uno; vencerlo
+  da +50 XP y +30 oro. Si se escapa no se pierde nada. Desmarcar algo le
+  devuelve la vida mientras siga en pie.
 - **Perder**: al abrir la app en un día nuevo (`storage/cierreDiario.js`) cada hábito
   **diario** no cumplido quita 5 de vida (7 si es ancla). Máx. 7 días hacia atrás.
   Vida en 0 = muerte suave: conservas el nivel, pierdes la mitad del oro y la XP del nivel.
@@ -104,8 +111,14 @@ src/juego/reglas.js, logros.js   →  src/storage/personaje.js  →  usePersonaj
 ### Comida (estilo BitePal) e IA
 
 - Todo en la clave `comida` (`src/storage/comida.js`); las fotos NO se guardan.
-- Cuota diaria por usuario según la hora de Colombia; solo cuentan los análisis
-  que salieron bien.
+- Cuota diaria por usuario según la hora de Colombia (`src/server/usoIa.ts`,
+  compartida con el resumen semanal); solo cuentan los usos que salieron bien.
+- **Resumen semanal** (Mi plan): la app arma los números de los últimos 7 días
+  (`src/resumen/semana.js`: hábitos hechos vs meta, tareas, enfoque, comida,
+  agua, gastos vs la semana anterior, ánimo, jefe) y `POST /api/resumen/semana`
+  le pide a Gemini un titular, logros, qué ajustar y un plan de 3 pasos. El
+  texto de las bitácoras nunca sale del teléfono. Se guardan los últimos 8
+  (`resumenes_semana`).
 - La foto se reduce a 768 px y va a `POST /api/comida/analizar`, que llama a Gemini
   con la clave del servidor (`src/server/gemini.ts`) y devuelve alimentos con
   calorías y macros. La app nunca ve la API key. Todo se puede corregir antes de guardar.
