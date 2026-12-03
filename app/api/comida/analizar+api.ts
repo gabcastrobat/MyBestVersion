@@ -5,7 +5,8 @@ import { analizarComida, ErrorIA } from "../../../src/server/gemini";
 // POST /api/comida/analizar { imagen?: base64 JPEG, texto?: string }
 //   → { esComida, nombre, items: [{ nombre, porcion, calorias, proteina, carbohidratos, grasa }], nota }
 // Solo con sesión iniciada: así nadie más gasta la cuota de la API key.
-// Además hay un tope de análisis por persona al día (tabla uso_ia).
+// Además hay un tope de análisis por persona al día (tabla uso_ia); solo
+// cuentan los análisis que salieron bien.
 
 const LIMITE_DIARIO = 40;
 
@@ -13,15 +14,27 @@ const MAX_IMAGEN = 2_000_000; // ~1,5 MB de JPEG en base64 (la app manda ~150 KB
 const MAX_TEXTO = 500;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
-/** Suma un uso de hoy y devuelve cuántos lleva (incluido este). */
+// El "día" del tope es el de Colombia/Perú (UTC-5, sin horario de verano):
+// con current_date (UTC) el contador se reiniciaba a las 7 de la noche.
+const HOY_LOCAL = "(now() at time zone 'America/Bogota')::date";
+
+/** Análisis que ya hizo hoy (solo cuentan los que salieron bien). */
+async function usosDeHoy(usuarioId: string) {
+  const filas = (await sql().query(
+    `select usos from uso_ia where usuario_id = $1 and fecha = ${HOY_LOCAL}`,
+    [usuarioId],
+  )) as { usos: number }[];
+  return filas[0]?.usos ?? 0;
+}
+
+/** Suma un uso de hoy. Se llama DESPUÉS de un análisis exitoso. */
 async function contarUso(usuarioId: string) {
-  const filas = (await sql()`
-    insert into uso_ia (usuario_id, fecha, usos)
-    values (${usuarioId}, current_date, 1)
-    on conflict (usuario_id, fecha) do update set usos = uso_ia.usos + 1
-    returning usos
-  `) as { usos: number }[];
-  return filas[0]?.usos ?? 1;
+  await sql().query(
+    `insert into uso_ia (usuario_id, fecha, usos)
+     values ($1, ${HOY_LOCAL}, 1)
+     on conflict (usuario_id, fecha) do update set usos = uso_ia.usos + 1`,
+    [usuarioId],
+  );
 }
 
 export async function POST(request: Request) {
@@ -49,13 +62,16 @@ export async function POST(request: Request) {
     return error(`Describe la comida en menos de ${MAX_TEXTO} letras.`, 400);
 
   try {
-    if ((await contarUso(usuario.id)) > LIMITE_DIARIO) {
+    if ((await usosDeHoy(usuario.id)) >= LIMITE_DIARIO) {
       return error(
         `Llegaste al límite de ${LIMITE_DIARIO} análisis por hoy. Puedes registrar la comida a mano.`,
         429,
       );
     }
-    return Response.json(await analizarComida({ imagen, texto }));
+    const resultado = await analizarComida({ imagen, texto });
+    // Si la IA falla (lanza) no se cobra el intento
+    await contarUso(usuario.id);
+    return Response.json(resultado);
   } catch (e) {
     if (e instanceof ErrorIA) return error(e.message, e.status);
     console.log("Error analizando comida:", e);

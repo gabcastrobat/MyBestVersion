@@ -27,6 +27,7 @@ export function SeccionCuenta() {
     setAviso(null);
     const r = await sincronizarAhora();
     if (!r.ok) setAviso(r.error?.message ?? "No se pudo sincronizar.");
+    else if (r.aviso) setAviso(r.aviso);
   }
 
   function confirmarSalir() {
