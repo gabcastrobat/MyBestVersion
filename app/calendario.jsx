@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ScrollView,
   StyleSheet,
@@ -11,6 +11,7 @@ import {
 import { Calendar, LocaleConfig } from "react-native-calendars";
 import { colors } from "../src/constants/colors";
 import { useActividades } from "../src/hooks/useActividades";
+import { MapaCalor } from "../src/components/MapaCalor";
 import { useResumenCalendario } from "../src/hooks/useResumenCalendario";
 import { hoy } from "../src/utils/fechas";
 
@@ -74,6 +75,7 @@ export default function CalendarioScreen() {
     setSaltos((n) => n + 1);
   }
 
+  const scroll = useRef(null);
   const { resumen, dias } = useResumenCalendario();
   const extra = dias[seleccionada] ?? { bitacoras: [], kcal: 0, comidas: 0, gasto: 0 };
   const { actividades } = useActividades(seleccionada);
@@ -122,7 +124,7 @@ export default function CalendarioScreen() {
     extra.gasto === 0;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView ref={scroll} style={styles.container} contentContainerStyle={styles.content}>
       {/* Navegación por años */}
       <View style={styles.aniosRow}>
         <TouchableOpacity onPress={() => saltarAnio(-1)}>
@@ -255,6 +257,18 @@ export default function CalendarioScreen() {
           </View>
         ))
       )}
+
+      {/* El año completo: tocar un cuadrito abre ese día arriba */}
+      <MapaCalor
+        resumen={resumen}
+        anio={anioVisible}
+        seleccionada={seleccionada}
+        onElegir={(f) => {
+          setSeleccionada(f);
+          saltarA(f.slice(0, 8) + "01");
+          scroll.current?.scrollTo({ y: 0, animated: true });
+        }}
+      />
     </ScrollView>
   );
 }
