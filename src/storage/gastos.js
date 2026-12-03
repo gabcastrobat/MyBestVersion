@@ -13,19 +13,42 @@ export async function getGastos() {
   return data ? JSON.parse(data) : [];
 }
 
+// Valida y deja solo los campos conocidos. `fecha` es ISO; si no llega se usa
+// ahora (así se puede registrar un gasto de ayer eligiendo el día).
+function limpiar(gasto) {
+  const descripcion = (gasto.descripcion ?? "").trim();
+  const monto = Number(gasto.monto);
+  if (!descripcion) throw new Error("Escribe en qué gastaste");
+  if (!Number.isFinite(monto) || monto <= 0)
+    throw new Error("El monto debe ser mayor que 0");
+  return {
+    descripcion,
+    monto,
+    categoria: gasto.categoria || "Otro",
+    fecha: gasto.fecha || new Date().toISOString(),
+  };
+}
+
 export const saveGasto = enSerie(async (gasto) => {
   const gastos = await getGastos();
   const nuevo = {
     // Tiempo + sufijo aleatorio, para que dos gastos nunca compartan id
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    descripcion: gasto.descripcion,
-    monto: parseFloat(gasto.monto),
-    categoria: gasto.categoria,
-    fecha: new Date().toISOString(),
+    ...limpiar(gasto),
   };
   gastos.push(nuevo);
   await AsyncStorage.setItem(KEY, JSON.stringify(gastos));
   return nuevo;
+});
+
+// Edita un gasto (descripción, monto, categoría o fecha). Conserva el id.
+export const updateGasto = enSerie(async (id, cambios) => {
+  const gastos = await getGastos();
+  const actualizados = gastos.map((g) =>
+    g.id === id ? { ...g, ...limpiar({ ...g, ...cambios }) } : g,
+  );
+  await AsyncStorage.setItem(KEY, JSON.stringify(actualizados));
+  return actualizados;
 });
 
 export const deleteGasto = enSerie(async (id) => {

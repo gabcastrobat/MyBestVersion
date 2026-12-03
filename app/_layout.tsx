@@ -3,6 +3,7 @@ import { type Href, Tabs, useRouter } from "expo-router";
 import { useEffect } from "react";
 import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, TouchableOpacity, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AvisosJuego } from "../src/components/juego/AvisosJuego";
 import { PantallaCuenta } from "../src/components/PantallaCuenta";
 import { colors } from "../src/constants/colors";
@@ -42,10 +43,13 @@ const OCULTAS = [
 
 export default function RootLayout() {
   return (
-    <SesionProvider>
-      <StatusBar style="light" />
-      <SegunSesion />
-    </SesionProvider>
+    // Raíz de gestos: la necesitan los gestos de deslizar (ej: borrar tareas)
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SesionProvider>
+        <StatusBar style="light" />
+        <SegunSesion />
+      </SesionProvider>
+    </GestureHandlerRootView>
   );
 }
 
@@ -93,7 +97,8 @@ function AppPrincipal() {
     );
   }, []);
 
-  // Si no hay historial (ej: se abrió desde una notificación) vuelve a "Más"
+  // Vuelve a la pantalla de la que viniste (ver backBehavior abajo). Si no hay
+  // historial (ej: se abrió desde una notificación) vuelve a "Más".
   function volver() {
     if (router.canGoBack()) router.back();
     // El cast evita el error de tipos mientras Expo no regenere las rutas tipadas
@@ -104,6 +109,10 @@ function AppPrincipal() {
     // View contenedor: los avisos del juego flotan encima de cualquier pestaña
     <View style={{ flex: 1 }}>
       <Tabs
+        // Por defecto las pestañas "vuelven" siempre a la primera (Hoy). Con
+        // "history" la flecha y el botón atrás de Android regresan a donde
+        // estabas: si abriste Gastos desde Más, vuelves a Más.
+        backBehavior="history"
         screenOptions={{
           sceneStyle: { backgroundColor: colors.background },
           tabBarStyle: {

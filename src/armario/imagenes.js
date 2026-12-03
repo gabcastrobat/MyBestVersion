@@ -76,8 +76,11 @@ export async function extraerColores(uri) {
   }
 }
 
-/** Copia la foto (reducida) a un lugar donde el sistema no la borre. */
-export async function guardarFoto(uri, id) {
+/**
+ * Copia la foto (reducida) a un lugar donde el sistema no la borre.
+ * @param {string} carpeta  subcarpeta dentro de los documentos de la app
+ */
+export async function guardarFoto(uri, id, carpeta = "armario") {
   try {
     if (Platform.OS === "web") {
       const r = await reducir(uri, 480, true);
@@ -87,7 +90,7 @@ export async function guardarFoto(uri, id) {
     const r = await reducir(uri, 1000, false);
     const origen = r?.uri || uri;
     if (!fs) return origen;
-    const dir = new fs.Directory(fs.Paths.document, "armario");
+    const dir = new fs.Directory(fs.Paths.document, carpeta);
     if (!dir.exists) dir.create({ idempotent: true, intermediates: true });
     const destino = new fs.File(dir, `${id}-${Date.now()}.jpg`);
     new fs.File(origen).copy(destino);
@@ -98,9 +101,9 @@ export async function guardarFoto(uri, id) {
   }
 }
 
-export function borrarFoto(uri) {
+export function borrarFoto(uri, carpeta = "armario") {
   try {
-    if (!uri || Platform.OS === "web" || !uri.includes("/armario/")) return;
+    if (!uri || Platform.OS === "web" || !uri.includes(`/${carpeta}/`)) return;
     const fs = cargar("fs");
     if (!fs) return;
     const f = new fs.File(uri);

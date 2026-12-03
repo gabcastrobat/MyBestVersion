@@ -27,6 +27,10 @@ export const CLAVES_SINCRONIZADAS = new Set([
   "personaje",
 ]);
 
+// Claves de la cuenta que NO viajan a la nube pero que tampoco deben quedar
+// en el teléfono al cerrar sesión (si no, la siguiente cuenta las vería).
+export const CLAVES_LOCALES_DE_CUENTA = ["perfil_foto"];
+
 const K_PENDIENTES = "__sync_pendientes";
 
 // { clave: contador }. El contador sube en cada escritura: al terminar una

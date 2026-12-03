@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   borrarPendientes,
+  CLAVES_LOCALES_DE_CUENTA,
   CLAVES_SINCRONIZADAS,
   escucharCambios,
   leerPendientes,
@@ -165,6 +166,11 @@ export async function subirTodo() {
 
 /** Borra del dispositivo los datos de la cuenta (siguen en la nube). */
 export async function borrarDatosLocales() {
-  await AsyncStorage.multiRemove([...CLAVES_SINCRONIZADAS, K_CURSOR, K_USUARIO]);
+  await AsyncStorage.multiRemove([
+    ...CLAVES_SINCRONIZADAS,
+    ...CLAVES_LOCALES_DE_CUENTA,
+    K_CURSOR,
+    K_USUARIO,
+  ]);
   await borrarPendientes();
 }

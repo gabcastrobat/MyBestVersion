@@ -1,30 +1,14 @@
-import { useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
-import { deleteGasto, getGastos, saveGasto } from "../storage/gastos";
-import { useVersionDatos } from "../sync/sesion";
+import { deleteGasto, getGastos, saveGasto, updateGasto } from "../storage/gastos";
+import { useCargaEnFoco } from "./useCargaEnFoco";
 
 export function useGastos() {
-  // Sube cuando llegan datos de otro dispositivo → se vuelve a leer
-  const versionDatos = useVersionDatos();
-  const [gastos, setGastos] = useState([]);
-  const [cargando, setCargando] = useState(true);
-
-  useFocusEffect(
-    useCallback(() => {
-      // Liga esta recarga a `versionDatos`: se repite cuando llegan datos de la nube
-      if (versionDatos < 0) return;
-      let activo = true;
-      getGastos().then((data) => {
-        if (activo) {
-          setGastos(data);
-          setCargando(false);
-        }
-      });
-      return () => {
-        activo = false;
-      };
-    }, [versionDatos]),
-  );
+  const {
+    datos: gastos,
+    setDatos: setGastos,
+    cargando,
+    error,
+    reintentar,
+  } = useCargaEnFoco(getGastos, []);
 
   async function agregar(gasto) {
     const nuevo = await saveGasto(gasto);
@@ -32,10 +16,13 @@ export function useGastos() {
     return nuevo;
   }
 
-  async function eliminar(id) {
-    const filtrados = await deleteGasto(id);
-    setGastos(filtrados);
+  async function editar(id, cambios) {
+    setGastos(await updateGasto(id, cambios));
   }
 
-  return { gastos, cargando, agregar, eliminar };
+  async function eliminar(id) {
+    setGastos(await deleteGasto(id));
+  }
+
+  return { gastos, cargando, error, reintentar, agregar, editar, eliminar };
 }

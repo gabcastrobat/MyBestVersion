@@ -135,7 +135,7 @@ export function SesionProvider({ children }) {
 // Si el perfil está vacío, se llena con los datos de la cuenta
 async function completarPerfil(u) {
   const raw = await almacen.getItem("perfil");
-  const perfil = raw ? JSON.parse(raw) : { nombre: "", email: "", telefono: "", foto: null };
+  const perfil = raw ? JSON.parse(raw) : { nombre: "", email: "", telefono: "" };
   if (perfil.nombre && perfil.email) return;
   await almacen.setItem(
     "perfil",
