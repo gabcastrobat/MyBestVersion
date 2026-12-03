@@ -3,11 +3,25 @@ import { useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { colors } from "../constants/colors";
 import { useSesion } from "../sync/sesion";
+import { Boton } from "./Boton";
+import { BottomSheet } from "./BottomSheet";
+import { Campo } from "./Campo";
 
-// Bloque "Cuenta" del perfil: con qué cuenta estás, sincronizar y salir.
+// Bloque "Cuenta" del perfil: con qué cuenta estás, sincronizar, cambiar la
+// contraseña, salir y borrar la cuenta.
 export function SeccionCuenta() {
-  const { usuario, sincronizando, ultimaSync, sincronizarAhora, salir } = useSesion();
+  const {
+    usuario,
+    sincronizando,
+    ultimaSync,
+    sincronizarAhora,
+    salir,
+    cambiarPassword,
+    borrarCuenta,
+  } = useSesion();
   const [aviso, setAviso] = useState(null);
+  // null | "password" | "borrar"
+  const [hoja, setHoja] = useState(null);
 
   async function sincronizar() {
     setAviso(null);
@@ -35,6 +49,17 @@ export function SeccionCuenta() {
         { text: "Cerrar y perderlos", style: "destructive", onPress: () => cerrar(true) },
       ]);
     }
+  }
+
+  function confirmarBorrar() {
+    Alert.alert(
+      "Borrar cuenta",
+      "Se borran tu cuenta y TODOS tus datos de la nube y de este teléfono: hábitos, bitácoras, comidas, gastos, personaje... No se puede deshacer.",
+      [
+        { text: "Cancelar", style: "cancel" },
+        { text: "Continuar", style: "destructive", onPress: () => setHoja("borrar") },
+      ],
+    );
   }
 
   const estado = sincronizando
@@ -66,11 +91,154 @@ export function SeccionCuenta() {
         <Ionicons name="sync-outline" size={18} color={colors.text} />
         <Text style={styles.botonTexto}>Sincronizar ahora</Text>
       </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.boton}
+        onPress={() => setHoja("password")}
+        accessibilityRole="button"
+      >
+        <Ionicons name="key-outline" size={18} color={colors.text} />
+        <Text style={styles.botonTexto}>Cambiar contraseña</Text>
+      </TouchableOpacity>
       <TouchableOpacity style={styles.boton} onPress={confirmarSalir} accessibilityRole="button">
         <Ionicons name="log-out-outline" size={18} color={colors.danger} />
         <Text style={[styles.botonTexto, { color: colors.danger }]}>Cerrar sesión</Text>
       </TouchableOpacity>
+      <TouchableOpacity style={styles.boton} onPress={confirmarBorrar} accessibilityRole="button">
+        <Ionicons name="trash-outline" size={18} color={colors.danger} />
+        <Text style={[styles.botonTexto, { color: colors.danger }]}>Borrar mi cuenta</Text>
+      </TouchableOpacity>
+
+      <HojaPassword
+        visible={hoja === "password"}
+        onClose={() => setHoja(null)}
+        onGuardar={async (actual, nueva) => {
+          await cambiarPassword(actual, nueva);
+          setHoja(null);
+          Alert.alert(
+            "Contraseña cambiada",
+            "En tus otros dispositivos tendrás que volver a iniciar sesión.",
+          );
+        }}
+      />
+      <HojaBorrar
+        visible={hoja === "borrar"}
+        onClose={() => setHoja(null)}
+        onBorrar={borrarCuenta}
+      />
     </View>
+  );
+}
+
+// Formulario para cambiar la contraseña (pide la actual)
+function HojaPassword({ visible, onClose, onGuardar }) {
+  const [actual, setActual] = useState("");
+  const [nueva, setNueva] = useState("");
+  const [error, setError] = useState(null);
+  const [enviando, setEnviando] = useState(false);
+
+  function cerrar() {
+    setActual("");
+    setNueva("");
+    setError(null);
+    onClose();
+  }
+
+  async function guardar() {
+    setError(null);
+    if (!actual) return setError("Escribe tu contraseña actual.");
+    if (nueva.length < 8) return setError("La nueva debe tener al menos 8 caracteres.");
+    if (nueva === actual) return setError("La nueva tiene que ser distinta.");
+    setEnviando(true);
+    try {
+      await onGuardar(actual, nueva);
+      setActual("");
+      setNueva("");
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <BottomSheet visible={visible} onClose={cerrar} titulo="Cambiar contraseña">
+      <Campo
+        label="Contraseña actual"
+        value={actual}
+        onChangeText={setActual}
+        secureTextEntry
+        autoCapitalize="none"
+      />
+      <Campo
+        label="Contraseña nueva"
+        placeholder="Mínimo 8 caracteres"
+        value={nueva}
+        onChangeText={setNueva}
+        secureTextEntry
+        autoCapitalize="none"
+        error={error}
+      />
+      {enviando ? (
+        <ActivityIndicator color={colors.text} style={styles.cargando} />
+      ) : (
+        <Boton titulo="Guardar" onPress={guardar} />
+      )}
+      <Boton titulo="Cancelar" variante="texto" onPress={cerrar} />
+    </BottomSheet>
+  );
+}
+
+// Último paso para borrar la cuenta: confirmar con la contraseña
+function HojaBorrar({ visible, onClose, onBorrar }) {
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState(null);
+  const [enviando, setEnviando] = useState(false);
+
+  function cerrar() {
+    setPassword("");
+    setError(null);
+    onClose();
+  }
+
+  async function borrar() {
+    setError(null);
+    if (!password) return setError("Escribe tu contraseña para confirmar.");
+    setEnviando(true);
+    try {
+      // Si sale bien, la sesión se cierra y esta pantalla desaparece
+      await onBorrar(password);
+    } catch (e) {
+      setError(e.message);
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <BottomSheet visible={visible} onClose={cerrar} titulo="Borrar cuenta">
+      <Text style={styles.advertencia}>
+        Escribe tu contraseña para confirmar. Todo se borra para siempre.
+      </Text>
+      <Campo
+        label="Contraseña"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry
+        autoCapitalize="none"
+        error={error}
+      />
+      {enviando ? (
+        <ActivityIndicator color={colors.danger} style={styles.cargando} />
+      ) : (
+        <TouchableOpacity
+          style={styles.botonPeligro}
+          onPress={borrar}
+          accessibilityRole="button"
+        >
+          <Text style={styles.botonPeligroTexto}>Borrar mi cuenta para siempre</Text>
+        </TouchableOpacity>
+      )}
+      <Boton titulo="Cancelar" variante="texto" onPress={cerrar} />
+    </BottomSheet>
   );
 }
 
@@ -83,4 +251,15 @@ const styles = StyleSheet.create({
   aviso: { color: colors.warning, fontSize: 13, marginBottom: 8 },
   boton: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48 },
   botonTexto: { color: colors.text, fontSize: 15, fontWeight: "500" },
+  advertencia: { color: colors.textSecondary, fontSize: 14, lineHeight: 20 },
+  cargando: { marginVertical: 14 },
+  botonPeligro: {
+    backgroundColor: colors.danger,
+    minHeight: 48,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 10,
+  },
+  botonPeligroTexto: { color: "#fff", fontWeight: "700", fontSize: 15 },
 });

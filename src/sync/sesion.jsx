@@ -107,6 +107,34 @@ export function SesionProvider({ children }) {
       registrarse: (nombre, email, password) =>
         entrarCon("/auth/registro", { nombre, email, password }),
       /**
+       * Cambia la contraseña. El servidor invalida los tokens viejos (los
+       * otros dispositivos tendrán que volver a entrar) y devuelve uno nuevo.
+       */
+      async cambiarPassword(actual, nueva) {
+        const { token } = await llamar("/auth/password", {
+          metodo: "POST",
+          token: tokenRef.current,
+          cuerpo: { actual, nueva },
+        });
+        await guardarToken(token);
+        activar(token, usuario);
+      },
+      /**
+       * Borra la cuenta y todos sus datos en la nube, y deja el dispositivo
+       * limpio. No se puede deshacer.
+       */
+      async borrarCuenta(password) {
+        await llamar("/auth/cuenta", {
+          metodo: "DELETE",
+          token: tokenRef.current,
+          cuerpo: { password },
+        });
+        await borrarDatosLocales();
+        await olvidarSesion();
+        await reprogramarAlarmas().catch(() => {});
+        setVersionDatos((v) => v + 1);
+      },
+      /**
        * Cierra la sesión y borra los datos de este dispositivo (quedan en la
        * nube). Lanza si hay cambios sin subir, salvo con { forzar: true }.
        */
@@ -126,7 +154,7 @@ export function SesionProvider({ children }) {
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [estado, usuario, versionDatos, sincronizando, ultimaSync, sincronizarAhora, olvidarSesion],
+    [estado, usuario, versionDatos, sincronizando, ultimaSync, sincronizarAhora, olvidarSesion, activar],
   );
 
   return <SesionContext.Provider value={valor}>{children}</SesionContext.Provider>;

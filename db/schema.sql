@@ -38,3 +38,18 @@ CREATE TABLE IF NOT EXISTS uso_ia (
   usos       integer NOT NULL DEFAULT 0,
   PRIMARY KEY (usuario_id, fecha)
 );
+
+-- Al cambiar la contraseña se guarda el momento: los tokens emitidos ANTES
+-- dejan de valer (se cierran las sesiones de los otros dispositivos).
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS password_cambiado_en timestamptz;
+
+-- Intentos de inicio de sesión fallidos, para frenar a quien prueba
+-- contraseñas a la fuerza. Se cuentan por correo y por IP en una ventana
+-- corta; las filas viejas se borran solas en cada intento fallido.
+CREATE TABLE IF NOT EXISTS intentos_login (
+  email     text        NOT NULL,
+  ip        text        NOT NULL DEFAULT '',
+  creado_en timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS intentos_login_email ON intentos_login (email, creado_en);
+CREATE INDEX IF NOT EXISTS intentos_login_ip ON intentos_login (ip, creado_en);
