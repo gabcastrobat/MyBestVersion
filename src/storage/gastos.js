@@ -57,3 +57,21 @@ export const deleteGasto = enSerie(async (id) => {
   await AsyncStorage.setItem(KEY, JSON.stringify(filtrados));
   return filtrados;
 });
+
+// Presupuesto mensual: { mensual: number | null }. Viaja entre dispositivos.
+const KEY_PRESUPUESTO = "gastos_presupuesto";
+
+export async function getPresupuesto() {
+  const data = await AsyncStorage.getItem(KEY_PRESUPUESTO);
+  const p = data ? JSON.parse(data) : null;
+  const mensual = Number(p?.mensual);
+  return { mensual: Number.isFinite(mensual) && mensual > 0 ? mensual : null };
+}
+
+// `mensual` null o 0 = sin presupuesto
+export const setPresupuesto = enSerie(async (mensual) => {
+  const valor = Number(mensual);
+  const limpio = { mensual: Number.isFinite(valor) && valor > 0 ? valor : null };
+  await AsyncStorage.setItem(KEY_PRESUPUESTO, JSON.stringify(limpio));
+  return limpio;
+});

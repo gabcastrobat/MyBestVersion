@@ -11,6 +11,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 export const CLAVES_SINCRONIZADAS = new Set([
   "perfil",
   "gastos",
+  "gastos_presupuesto",
   "alarmas",
   "actividades",
   "tareas",

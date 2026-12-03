@@ -16,9 +16,11 @@ import { Boton } from "../src/components/Boton";
 import { Campo } from "../src/components/Campo";
 import { EstadoError } from "../src/components/EstadoError";
 import { GastosPorCategoria } from "../src/components/GastosPorCategoria";
+import { BarrasMeses } from "../src/components/gastos/BarrasMeses";
+import { PresupuestoMes } from "../src/components/gastos/PresupuestoMes";
 import { colors } from "../src/constants/colors.js";
 import { espacio, radio } from "../src/constants/tema";
-import { useGastos } from "../src/hooks/useGastos";
+import { useGastos, usePresupuesto } from "../src/hooks/useGastos";
 import { fechaLocal, hoy, inicioSemana, sumarDias } from "../src/utils/fechas";
 import { montoParaEditar, parseMonto } from "../src/utils/montos";
 
@@ -92,7 +94,11 @@ function formatFecha(isoString, vista) {
 export default function GastosScreen() {
   const { gastos, error: errorCarga, reintentar, agregar, editar, eliminar } =
     useGastos();
+  const { presupuesto, guardar: guardarPresupuesto } = usePresupuesto();
   const [vista, setVista] = useState("Día");
+  // Hoja del presupuesto: null = cerrada; si no, el texto del campo
+  const [textoPresupuesto, setTextoPresupuesto] = useState(null);
+  const [errorPresupuesto, setErrorPresupuesto] = useState("");
   const [desplazamiento, setDesplazamiento] = useState(0);
 
   // Hoja de nuevo/editar gasto. editando = null → gasto nuevo
@@ -198,6 +204,44 @@ export default function GastosScreen() {
   const total = gastosFiltrados.reduce((s, g) => s + (Number(g.monto) || 0), 0);
   const n = gastosFiltrados.length;
 
+  // Vista Mes: los 6 meses que terminan en el que se ve (o en el actual,
+  // si el que se ve es de los últimos 6)
+  const meses = [];
+  if (vista === "Mes") {
+    const fin = desplazamiento > -6 ? 0 : desplazamiento;
+    for (let k = fin - 5; k <= fin; k++) {
+      const p = periodo("Mes", k);
+      const suma = gastos.reduce((s, g) => {
+        const f = fechaLocal(new Date(g.fecha));
+        return f >= p.desde && f < p.hasta ? s + (Number(g.monto) || 0) : s;
+      }, 0);
+      meses.push({
+        clave: p.desde,
+        etiqueta: aDate(p.desde).toLocaleDateString("es-CO", { month: "short" }).replace(".", ""),
+        total: suma,
+        desplazamiento: k,
+      });
+    }
+  }
+  const ahora = new Date();
+  const diasRestantes =
+    desplazamiento === 0
+      ? new Date(ahora.getFullYear(), ahora.getMonth() + 1, 0).getDate() - ahora.getDate() + 1
+      : null;
+
+  function abrirPresupuesto() {
+    setErrorPresupuesto("");
+    setTextoPresupuesto(presupuesto ? montoParaEditar(presupuesto) : "");
+  }
+
+  async function guardarHojaPresupuesto() {
+    const valor = parseMonto(textoPresupuesto ?? "");
+    if (!Number.isFinite(valor) || valor <= 0)
+      return setErrorPresupuesto("Escribe un monto mayor que 0 (ej: 1.500.000)");
+    await guardarPresupuesto(valor);
+    setTextoPresupuesto(null);
+  }
+
   if (errorCarga && gastos.length === 0) {
     return (
       <View style={[styles.container, styles.centrado]}>
@@ -271,6 +315,22 @@ export default function GastosScreen() {
                 {n} {n === 1 ? "gasto registrado" : "gastos registrados"}
               </Text>
             </View>
+            {vista === "Mes" ? (
+              <>
+                <PresupuestoMes
+                  gastado={total}
+                  presupuesto={presupuesto}
+                  diasRestantes={diasRestantes}
+                  onEditar={abrirPresupuesto}
+                />
+                <BarrasMeses
+                  meses={meses}
+                  seleccionado={desplazamiento}
+                  presupuesto={presupuesto}
+                  onElegir={setDesplazamiento}
+                />
+              </>
+            ) : null}
             <GastosPorCategoria gastos={gastosFiltrados} config={categoriaConfig} />
           </>
         }
@@ -444,6 +504,40 @@ export default function GastosScreen() {
           <Boton titulo="Cancelar" variante="texto" onPress={() => setHojaVisible(false)} />
         </ScrollView>
       </BottomSheet>
+
+      <BottomSheet
+        visible={textoPresupuesto !== null}
+        onClose={() => setTextoPresupuesto(null)}
+        titulo="Presupuesto mensual"
+      >
+        <Text style={styles.ayuda}>
+          Cuánto quieres gastar como máximo cada mes. Te avisamos cuánto te queda por día.
+        </Text>
+        <Campo
+          placeholder="Ej: 1.500.000"
+          accessibilityLabel="Presupuesto mensual en pesos"
+          value={textoPresupuesto ?? ""}
+          onChangeText={(t) => {
+            setTextoPresupuesto(t);
+            if (errorPresupuesto) setErrorPresupuesto("");
+          }}
+          keyboardType="decimal-pad"
+          error={errorPresupuesto}
+        />
+        <Boton titulo="Guardar" onPress={guardarHojaPresupuesto} />
+        {presupuesto ? (
+          <TouchableOpacity
+            style={styles.eliminarBtn}
+            onPress={async () => {
+              await guardarPresupuesto(null);
+              setTextoPresupuesto(null);
+            }}
+            accessibilityRole="button"
+          >
+            <Text style={styles.eliminarTexto}>Quitar presupuesto</Text>
+          </TouchableOpacity>
+        ) : null}
+      </BottomSheet>
     </View>
   );
 }
@@ -544,6 +638,7 @@ const styles = StyleSheet.create({
   fabText: { color: colors.background, fontWeight: "600", fontSize: 15 },
 
   hojaAlta: { maxHeight: "92%" },
+  ayuda: { color: colors.textSecondary, fontSize: 13, marginBottom: espacio.md },
   label: { color: colors.textSecondary, fontSize: 13, marginBottom: espacio.sm, marginTop: espacio.xs },
   chipsRow: { flexDirection: "row", flexWrap: "wrap", gap: espacio.sm, marginBottom: espacio.md },
   chip: {

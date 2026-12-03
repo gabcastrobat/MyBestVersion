@@ -1,4 +1,11 @@
-import { deleteGasto, getGastos, saveGasto, updateGasto } from "../storage/gastos";
+import {
+  deleteGasto,
+  getGastos,
+  getPresupuesto,
+  saveGasto,
+  setPresupuesto,
+  updateGasto,
+} from "../storage/gastos";
 import { useCargaEnFoco } from "./useCargaEnFoco";
 
 export function useGastos() {
@@ -25,4 +32,15 @@ export function useGastos() {
   }
 
   return { gastos, cargando, error, reintentar, agregar, editar, eliminar };
+}
+
+/** Presupuesto mensual: { presupuesto: number|null, guardar(monto|null) } */
+export function usePresupuesto() {
+  const { datos, setDatos } = useCargaEnFoco(getPresupuesto, { mensual: null });
+
+  async function guardar(mensual) {
+    setDatos(await setPresupuesto(mensual));
+  }
+
+  return { presupuesto: datos.mensual, guardar };
 }
