@@ -85,7 +85,10 @@
         {
           "faceIDPermission": "MyBestVersion usa Face ID para que solo tú puedas abrir tus datos."
         }
-      ]
+      ],
+      "expo-image",
+      "expo-sharing",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,
