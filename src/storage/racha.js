@@ -22,6 +22,7 @@ const VACIO = {
   hechos: 0,
   total: 0,
   pendientes: [],
+  pendientesItems: [],
   plan: null,
 };
 
@@ -33,6 +34,7 @@ const VACIO = {
  *   mes: Array<{ fecha, activo }>,      // últimos 28 días
  *   hechos: number, total: number,
  *   pendientes: string[],   // nombres de lo que falta hoy, lo más próximo primero
+ *   pendientesItems: Array<{ tipo: "habito" | "tarea", id, nombre }>,  // lo mismo, con id
  *   plan: object | null,
  * }>}
  */
@@ -70,9 +72,14 @@ export async function getEstadoRacha() {
   const hechos =
     habitos.filter((h) => h.dias[hoyStr]).length +
     deHoy.filter((t) => t.completada).length;
-  const pendientes = [
-    ...habitos.filter((h) => !h.dias[hoyStr]).map((h) => h.nombre),
-    ...deHoy.filter((t) => !t.completada).map((t) => t.nombre),
+  // Lo que falta hoy, con tipo e id para poder marcarlo desde el widget
+  const pendientesItems = [
+    ...habitos
+      .filter((h) => !h.dias[hoyStr])
+      .map((h) => ({ tipo: "habito", id: h.id, nombre: h.nombre })),
+    ...deHoy
+      .filter((t) => !t.completada)
+      .map((t) => ({ tipo: "tarea", id: t.id, nombre: t.nombre })),
   ];
 
   return {
@@ -82,7 +89,8 @@ export async function getEstadoRacha() {
     mes: ultimosDias(activos, hoyStr, 28),
     hechos,
     total: habitos.length + deHoy.length,
-    pendientes,
+    pendientes: pendientesItems.map((p) => p.nombre),
+    pendientesItems,
     plan,
   };
 }

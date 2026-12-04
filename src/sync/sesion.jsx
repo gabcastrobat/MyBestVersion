@@ -9,6 +9,7 @@ import {
 import { cancelarOrganizar } from "../storage/recordatoriosOrganizar";
 import { limpiarRacha } from "../racha/refrescar";
 import almacen from "./almacen";
+import { escucharCambiosExternos } from "./cambiosExternos";
 import { llamar } from "./api";
 import {
   borrarDatosLocales,
@@ -80,6 +81,10 @@ export function SesionProvider({ children }) {
       sincronizarAhora();
     })();
   }, [activar, sincronizarAhora]);
+
+  // Cambios hechos fuera de las pantallas (ej: un hábito marcado desde el
+  // widget con la app abierta en segundo plano): los hooks vuelven a leer
+  useEffect(() => escucharCambiosExternos(() => setVersionDatos((v) => v + 1)), []);
 
   // Al volver a la app desde otra (o desde la otra pantalla del celular)
   useEffect(() => {

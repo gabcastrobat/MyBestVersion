@@ -13,6 +13,7 @@
     "test:tareas": "node scripts/probar-tareas.mjs",
     "test:calendario": "node scripts/probar-calendario.mjs",
     "test:racha": "node scripts/probar-racha.mjs",
+    "test:widgets": "node scripts/probar-widgets.cjs",
     "db:migrar": "node --env-file=.env.local scripts/migrar.mjs",
     "api:deploy": "expo export --platform web && eas deploy --prod --environment production"
   },

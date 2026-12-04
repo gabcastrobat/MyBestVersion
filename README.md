@@ -126,7 +126,16 @@ src/racha/calculo.js  →  src/storage/racha.js  →  useRacha / TarjetaRacha / 
   Se configuran en `app.json` (plugin) y se registran en `index.js`, que
   ahora es el `main` de la app. Android los refresca cada 30 min y la app los
   redibuja al instante cuando cambia algo. Con bloqueo con huella el widget
-  Hoy oculta los nombres. `src/widgets/disenos.jsx` lleva `"use no memo"`:
+  Hoy oculta los nombres (y entonces no se marca desde ahí).
+  **Marcar desde el widget**: tocar un pendiente del widget Hoy lo marca sin
+  abrir la app (`src/widgets/acciones.js`, `clickAction: "MARCAR"`). Usa las
+  mismas funciones que la app (XP, oro, jefe, historial, racha), solo marca
+  (si ya estaba hecho no lo desmarca), cancela el aviso de "racha en
+  peligro" y avisa a la app si está abierta (`sync/cambiosExternos.js`).
+  Con la app cerrada sube a la nube ahí mismo (hasta 15 s); si no hay
+  internet, queda pendiente y sube al abrir la app. Pruebas del árbol del
+  widget con la librería real: `npm run test:widgets`.
+  `src/widgets/disenos.jsx` lleva `"use no memo"`:
   el React Compiler rompe los widgets. **Requieren recompilar el APK**; en
   un APK viejo la app funciona igual, solo sin widgets.
 - Los widgets de iPhone necesitarían `expo-widgets`, que es de SDK 55+.

@@ -5,3 +5,7 @@ export const WIDGETS = {
   racha: "RachaWidget",
   hoy: "HoyWidget",
 };
+
+// clickAction de los pendientes del widget Hoy: tocarlo lo marca sin abrir
+// la app (lo maneja renderizar.jsx → acciones.js)
+export const ACCION_MARCAR = "MARCAR";
