@@ -26,6 +26,14 @@ export async function llamar(ruta, { metodo = "GET", token, cuerpo } = {}) {
     throw new ErrorApi("Sin conexión con el servidor. Revisa tu internet.", 0);
   }
   const datos = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ErrorApi(datos.error ?? `Error del servidor (${res.status})`, res.status);
+  if (!res.ok) {
+    // Un 404 sin mensaje propio = la ruta no existe en el servidor publicado
+    // (se agregó en el código pero falta `npm run api:deploy`).
+    const porDefecto =
+      res.status === 404
+        ? "El servidor no tiene esta función todavía (falta volver a desplegarlo)."
+        : `Error del servidor (${res.status})`;
+    throw new ErrorApi(datos.error ?? porDefecto, res.status);
+  }
   return datos;
 }

@@ -77,6 +77,51 @@ export class ErrorIA extends Error {
   }
 }
 
+/**
+ * Traduce los errores de configuración de Gemini (clave mala, modelo que no
+ * existe, país no soportado) a algo que se entienda. Los errores pasajeros
+ * devuelven null y se muestra el "intenta otra vez" de siempre.
+ */
+function causaDeError(status: number, detalle: string): string | null {
+  const texto = detalle.toLowerCase();
+  if (texto.includes("api_key_invalid") || texto.includes("api key not valid"))
+    return "la clave GEMINI_API_KEY del servidor no es válida.";
+  if (texto.includes("location is not supported"))
+    return "Gemini no está disponible en la región del servidor.";
+  if (status === 404)
+    return `el modelo "${process.env.GEMINI_MODEL || MODELO_POR_DEFECTO}" no existe (revisa GEMINI_MODEL).`;
+  if (status === 403)
+    return "la clave de Gemini no tiene permiso (¿API desactivada o clave restringida?).";
+  return null;
+}
+
+/**
+ * Revisa la configuración de Gemini sin gastar cuota: consulta los datos del
+ * modelo (no genera nada). No devuelve la clave, solo si funciona.
+ */
+export async function diagnosticarGemini() {
+  const clave = process.env.GEMINI_API_KEY;
+  const modelo = process.env.GEMINI_MODEL || MODELO_POR_DEFECTO;
+  if (!clave)
+    return { ok: false, modelo, problema: "Falta GEMINI_API_KEY en el servidor." };
+  try {
+    const res = await fetch(`${URL_API}/${encodeURIComponent(modelo)}`, {
+      headers: { "x-goog-api-key": clave },
+    });
+    if (res.ok) return { ok: true, modelo, problema: null };
+    const detalle = await res.text().catch(() => "");
+    return {
+      ok: false,
+      modelo,
+      problema:
+        causaDeError(res.status, detalle) ??
+        `Gemini respondió ${res.status}.`,
+    };
+  } catch {
+    return { ok: false, modelo, problema: "El servidor no pudo contactar a Gemini." };
+  }
+}
+
 const num = (v: unknown, max: number, dec = 0) => {
   const n = Number(v);
   if (!Number.isFinite(n) || n < 0) return 0;
@@ -162,7 +207,13 @@ export async function pedirJson({
   if (!res.ok) {
     const detalle = await res.text().catch(() => "");
     console.log("Gemini respondió", res.status, detalle.slice(0, 500));
-    throw new ErrorIA(`La IA no pudo ${queHacia}. Intenta otra vez.`, 502);
+    const causa = causaDeError(res.status, detalle);
+    throw new ErrorIA(
+      causa
+        ? `La IA no pudo ${queHacia}: ${causa}`
+        : `La IA no pudo ${queHacia}. Intenta otra vez.`,
+      502,
+    );
   }
 
   const datos: any = await res.json();
