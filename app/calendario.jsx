@@ -14,6 +14,7 @@ import { useActividades } from "../src/hooks/useActividades";
 import { MapaCalor } from "../src/components/MapaCalor";
 import { useResumenCalendario } from "../src/hooks/useResumenCalendario";
 import { hoy } from "../src/utils/fechas";
+import { estaVencida } from "../src/utils/tareasProgramadas";
 
 // Calendario en español (la librería viene en inglés por defecto)
 LocaleConfig.locales.es = {
@@ -42,6 +43,9 @@ const TIPOS = {
   bitacora: { color: "#FF9E7A", icono: "📖", label: "Bitácora" },
   comida: { color: colors.info, icono: "🍽️", label: "Comida" },
   enfoque: { color: "#7AD7F0", icono: "⏱️", label: "Enfoque" },
+  // Lo que está por hacer (tareas con fecha): el único punto que no es
+  // algo ya hecho, por eso tampoco entra en el mapa de calor
+  programada: { color: "#FF7AC6", icono: "📌", label: "Programada" },
 };
 // Las rutinas de antes son hábitos: se muestran igual
 const TIPO_DE = (tipo) => (tipo === "rutina" ? "habito" : tipo);
@@ -77,14 +81,19 @@ export default function CalendarioScreen() {
   }
 
   const scroll = useRef(null);
-  const { resumen, dias } = useResumenCalendario();
+  const { resumen, dias, programadas } = useResumenCalendario();
   const extra = dias[seleccionada] ?? { bitacoras: [], kcal: 0, comidas: 0, gasto: 0 };
+  const porHacer = programadas[seleccionada] ?? [];
+  // Desde hoy en adelante se puede programar una tarea para el día elegido
+  const sePuedeProgramar = seleccionada >= hoy();
   const { actividades } = useActividades(seleccionada);
 
   // Convertimos el resumen al formato que pide la librería:
   // { "2026-11-06": { dots: [...], selected: true } }
   const marcados = {};
-  for (const [fecha, conteo] of Object.entries(resumen)) {
+  const fechasConAlgo = new Set([...Object.keys(resumen), ...Object.keys(programadas)]);
+  for (const fecha of fechasConAlgo) {
+    const conteo = { ...resumen[fecha], programada: programadas[fecha]?.length ?? 0 };
     marcados[fecha] = {
       dots: Object.keys(TIPOS)
         .filter((tipo) => conteo[tipo])
@@ -118,9 +127,12 @@ export default function CalendarioScreen() {
     contar("enfoque") && plural(contar("enfoque"), "bloque de enfoque", "bloques de enfoque"),
     extra.bitacoras.length &&
       plural(extra.bitacoras.length, "bitácora", "bitácoras"),
+    porHacer.length &&
+      plural(porHacer.length, "tarea por hacer", "tareas por hacer"),
   ].filter(Boolean);
   const diaVacio =
     actividades.length === 0 &&
+    porHacer.length === 0 &&
     extra.bitacoras.length === 0 &&
     extra.comidas === 0 &&
     extra.gasto === 0;
@@ -214,6 +226,35 @@ export default function CalendarioScreen() {
         </View>
       )}
 
+      {/* Tareas programadas para ese día (pendientes): un toque lleva a Tareas */}
+      {porHacer.map((t) => {
+        const vencida = estaVencida(t, hoy());
+        return (
+          <TouchableOpacity
+            key={t.id}
+            style={styles.item}
+            onPress={() => router.push("/tareas")}
+            accessibilityRole="button"
+            accessibilityLabel={`Tarea ${vencida ? "vencida" : "programada"}: ${t.nombre}${
+              t.hora ? `, a las ${t.hora}` : ""
+            }`}
+          >
+            <Text style={styles.icono}>{TIPOS.programada.icono}</Text>
+            <View style={styles.info}>
+              <Text style={styles.nombre} numberOfLines={2}>
+                {t.nombre}
+              </Text>
+              <Text style={[styles.detalle, vencida && { color: colors.warning }]}>
+                {vencida ? "Vencida" : "Por hacer"} · {t.prioridad}
+                {t.hora ? ` · ${t.hora}` : ""}
+                {t.avisar ? " · 🔔" : ""}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+          </TouchableOpacity>
+        );
+      })}
+
       {/* Bitácoras de ese día */}
       {extra.bitacoras.map((b) => (
         <TouchableOpacity
@@ -238,7 +279,9 @@ export default function CalendarioScreen() {
           <Text style={styles.emptyText}>
             {seleccionada === hoy()
               ? "Aún no completas nada hoy. Marca un hábito o tarea y aparecerá aquí."
-              : "No hay actividades registradas este día."}
+              : seleccionada > hoy()
+                ? "Nada programado para este día todavía."
+                : "No hay actividades registradas este día."}
           </Text>
         </View>
       ) : (
@@ -258,6 +301,19 @@ export default function CalendarioScreen() {
             </View>
           </View>
         ))
+      )}
+
+      {sePuedeProgramar && (
+        <TouchableOpacity
+          style={styles.programarBtn}
+          onPress={() => router.push(`/tareas?fecha=${seleccionada}`)}
+          accessibilityRole="button"
+        >
+          <Ionicons name="add-circle-outline" size={18} color={TIPOS.programada.color} />
+          <Text style={styles.programarTexto}>
+            {seleccionada === hoy() ? "Agregar tarea para hoy" : "Programar tarea para este día"}
+          </Text>
+        </TouchableOpacity>
       )}
 
       {/* El año completo: tocar un cuadrito abre ese día arriba */}
@@ -349,6 +405,19 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   icono: { fontSize: 20 },
+  programarBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 12,
+    minHeight: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+  },
+  programarTexto: { color: colors.text, fontSize: 14, fontWeight: "500" },
   info: { flex: 1 },
   nombre: { color: colors.text, fontSize: 14, fontWeight: "500" },
   detalle: { color: colors.textSecondary, fontSize: 12, marginTop: 2 },

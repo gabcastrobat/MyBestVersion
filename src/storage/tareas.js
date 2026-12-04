@@ -3,6 +3,7 @@ import AsyncStorage from "../sync/almacen";
 import { quitarActividadDeHoy, registrarActividad } from "./actividades";
 import { crearCola } from "../utils/cola";
 import { fechaLocal } from "../utils/fechas";
+import { limpiarProgramacion } from "../utils/tareasProgramadas";
 import { premiar, quitarPremio } from "./personaje";
 
 // Todas las escrituras de este archivo pasan por la misma cola: así dos
@@ -32,7 +33,10 @@ export async function getTareas() {
   return data ? JSON.parse(data) : [];
 }
 
+// `tarea` = { nombre, prioridad, fecha?, hora?, avisar? }
+// fecha/hora/avisar la programan para un día (ver utils/tareasProgramadas.js)
 export const saveTarea = enSerie(async (tarea) => {
+  const programacion = limpiarProgramacion(tarea);
   const tareas = await getTareas();
   const nueva = {
     // Tiempo + sufijo aleatorio: dos tareas creadas en el mismo milisegundo
@@ -40,6 +44,7 @@ export const saveTarea = enSerie(async (tarea) => {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     nombre: tarea.nombre.trim(),
     prioridad: tarea.prioridad,
+    ...programacion,
     completada: false,
     fechaCreacion: new Date().toISOString(),
   };
@@ -91,14 +96,17 @@ export const toggleTarea = enSerie(async (id) => {
   return actualizadas;
 });
 
-// Edita nombre y/o prioridad. `cambios` = { nombre?, prioridad? }
+// Edita nombre, prioridad y/o programación.
+// `cambios` = { nombre?, prioridad?, fecha?, hora?, avisar? }
 // Solo se aceptan esos campos: así una pantalla no puede cambiar por error
-// el id o el estado de completada desde aquí.
+// el id o el estado de completada desde aquí. Si llega `fecha` (aunque sea
+// null), se reemplaza toda la programación (fecha, hora y aviso).
 export const updateTarea = enSerie(async (id, cambios) => {
   const nombre = cambios.nombre?.trim();
   if (cambios.nombre !== undefined && !nombre) {
     throw new Error("El nombre de la tarea no puede estar vacío");
   }
+  const programacion = "fecha" in cambios ? limpiarProgramacion(cambios) : null;
   const tareas = await getTareas();
   const actualizadas = tareas.map((t) =>
     t.id === id
@@ -106,6 +114,7 @@ export const updateTarea = enSerie(async (id, cambios) => {
           ...t,
           ...(nombre !== undefined && { nombre }),
           ...(cambios.prioridad && { prioridad: cambios.prioridad }),
+          ...programacion,
           updatedAt: new Date().toISOString(),
         }
       : t,

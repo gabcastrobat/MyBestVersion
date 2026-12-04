@@ -31,6 +31,7 @@ import { pedirPermisos } from "../src/storage/notificaciones";
 import { getTareas } from "../src/storage/tareas";
 import { useVersionDatos } from "../src/sync/sesion";
 import { hoy } from "../src/utils/fechas";
+import { tareasDeHoy } from "../src/utils/tareasProgramadas";
 
 const CIAN = "#7AD7F0";
 const COLOR_FASE = { enfoque: CIAN, corto: colors.success, largo: colors.success };
@@ -61,7 +62,7 @@ export default function EnfoqueScreen() {
     setSegundos(restante(e));
     const h = hoy();
     setSesionesHoy(ses.filter((s) => s.fecha === h));
-    setTareas(ts.filter((t) => !t.completada).slice(0, 6));
+    setTareas(tareasDeHoy(ts, h).filter((t) => !t.completada).slice(0, 6));
   }, []);
 
   useFocusEffect(

@@ -31,6 +31,7 @@ import { itemsDelDia } from "../src/storage/miDia";
 import { habitosDeHoy } from "../src/storage/plan";
 import { hoy as fechaHoy } from "../src/utils/fechas";
 import { minutosDelDia } from "../src/utils/horas";
+import { tareasDeHoy } from "../src/utils/tareasProgramadas";
 
 // El cuy entrenador cambia según cuánto llevas del día
 const cuyImagenes = {
@@ -102,7 +103,9 @@ export default function HoyScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   // Los hooks recargan al ganar foco y aplican el reset diario
-  const { tareas, toggle: toggleTarea } = useTareas();
+  const { tareas: todasLasTareas, toggle: toggleTarea } = useTareas();
+  // Las programadas para otro día no cuentan hoy (salen en Tareas y Calendario)
+  const tareas = tareasDeHoy(todasLasTareas, fechaHoy());
   const { perfil } = usePerfil();
   const { gastos } = useGastos();
   const { plan, marcarHabito, error: errorPlan, reintentar } = usePlan();
