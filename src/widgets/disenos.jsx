@@ -6,6 +6,7 @@
 import { FlexWidget, TextWidget } from "react-native-android-widget";
 import { colors } from "../constants/colors";
 import { fraseRacha, textoDias } from "../racha/calculo";
+import { ACCION_MARCAR } from "./nombres";
 
 // Diseños de los widgets de la pantalla de inicio (Android).
 //
@@ -149,6 +150,51 @@ export function WidgetRacha({ estado }) {
   );
 }
 
+/**
+ * Un pendiente que se marca tocándolo: circulito + nombre. La fila entera
+ * es la zona táctil (le gana a "abrir la app" del fondo).
+ */
+function Pendiente({ item, hecho }) {
+  const verbo = item.tipo === "habito" ? "Marcar hábito" : "Completar tarea";
+  return (
+    <FlexWidget
+      clickAction={hecho ? undefined : ACCION_MARCAR}
+      clickActionData={{ tipo: item.tipo, id: item.id }}
+      accessibilityLabel={`${verbo}: ${item.nombre}`}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        width: "match_parent",
+        paddingVertical: 3,
+        borderRadius: 8,
+      }}
+    >
+      <FlexWidget
+        style={{
+          width: 15,
+          height: 15,
+          borderRadius: 8,
+          borderWidth: hecho ? 0 : 1.5,
+          borderColor: C.suave,
+          backgroundColor: hecho ? C.ok : C.fondo,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        {hecho ? (
+          <TextWidget text="✓" style={{ fontSize: 10, fontWeight: "700", color: colors.onPrimary }} />
+        ) : null}
+      </FlexWidget>
+      <TextWidget
+        text={item.nombre}
+        maxLines={1}
+        truncate="END"
+        style={{ fontSize: 12, color: hecho ? C.suave : C.texto, marginLeft: 8 }}
+      />
+    </FlexWidget>
+  );
+}
+
 /** Barra de avance con pesos (sin conocer el ancho real del widget). */
 function Barra({ hechos, total }) {
   const faltan = Math.max(total - hechos, 0);
@@ -174,13 +220,19 @@ function Barra({ hechos, total }) {
 
 /**
  * Widget mediano (4×2): racha + avance de hoy + lo que falta.
- * @param {{ estado: object, privado: boolean, alto: number }} props
+ * Cada pendiente se marca tocándolo (ver widgets/acciones.js).
+ *
+ * @param {{ estado: object, privado: boolean, alto: number, marcando?: string }} props
  *   privado: el bloqueo con huella está activo → no se muestran nombres
+ *     (y por lo mismo no se puede marcar desde aquí)
  *   alto: alto del widget en dp (más alto = más pendientes en la lista)
+ *   marcando: id del pendiente que se acaba de tocar → se pinta hecho ya,
+ *     mientras se guarda en segundo plano
  */
-export function WidgetHoy({ estado, privado, alto }) {
+export function WidgetHoy({ estado, privado, alto, marcando = null }) {
   if (!estado.conSesion) return <SinSesion />;
-  const { racha, hechos, total, pendientes } = estado;
+  const { racha, hechos, total } = estado;
+  const pendientes = estado.pendientesItems ?? [];
   const cuantos = alto >= 180 ? 4 : alto >= 140 ? 3 : 2;
   const visibles = privado ? [] : pendientes.slice(0, cuantos);
   const resto = pendientes.length - visibles.length;
@@ -221,18 +273,12 @@ export function WidgetHoy({ estado, privado, alto }) {
         <TextWidget
           text={titular}
           maxLines={1}
-          style={{ fontSize: 15, fontWeight: "700", color: C.texto, marginBottom: 6 }}
+          style={{ fontSize: 15, fontWeight: "700", color: C.texto, marginBottom: 5 }}
         />
         {total > 0 ? <Barra hechos={hechos} total={total} /> : null}
-        <FlexWidget style={{ marginTop: 8, flexGap: 3 }}>
-          {visibles.map((nombre, i) => (
-            <TextWidget
-              key={`${i}-${nombre}`}
-              text={`○  ${nombre}`}
-              maxLines={1}
-              truncate="END"
-              style={{ fontSize: 12, color: C.texto }}
-            />
+        <FlexWidget style={{ marginTop: 6, flexGap: 2, width: "match_parent" }}>
+          {visibles.map((item) => (
+            <Pendiente key={`${item.tipo}-${item.id}`} item={item} hecho={item.id === marcando} />
           ))}
           {resto > 0 ? (
             <TextWidget

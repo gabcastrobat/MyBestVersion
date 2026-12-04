@@ -49,6 +49,11 @@ export function configurarSync(opciones) {
   alExpirar = opciones.alExpirar ?? (() => {});
 }
 
+/** ¿Hay una sesión configurada en este proceso? (ver widgets/acciones.js) */
+export function syncActivo() {
+  return !!token;
+}
+
 export function detenerSync() {
   token = null;
   usuarioId = null;
