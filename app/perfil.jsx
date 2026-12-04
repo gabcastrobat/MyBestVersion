@@ -21,6 +21,7 @@ import { useTareas } from "../src/hooks/useTareas";
 import { habitosDeHoy } from "../src/storage/plan";
 import { useSesion } from "../src/sync/sesion";
 import { hoy } from "../src/utils/fechas";
+import { tareasDeHoy } from "../src/utils/tareasProgramadas";
 
 const VACIO = { nombre: "", telefono: "", foto: null };
 
@@ -80,7 +81,7 @@ export default function PerfilScreen() {
   const nombre = perfil.nombre || usuario?.nombre || "Tu nombre";
 
   const habitosHechosHoy = habitos.filter((h) => h.dias[hoy()]).length;
-  const tareasPendientes = tareas.filter((t) => !t.completada).length;
+  const tareasPendientes = tareasDeHoy(tareas, hoy()).filter((t) => !t.completada).length;
 
   return (
     <ScrollView
