@@ -1,6 +1,6 @@
 {
   "name": "mybestversion",
-  "main": "expo-router/entry",
+  "main": "index.js",
   "version": "1.0.0",
   "scripts": {
     "start": "expo start",
@@ -12,6 +12,7 @@
     "test:juego": "node scripts/probar-juego.mjs",
     "test:tareas": "node scripts/probar-tareas.mjs",
     "test:calendario": "node scripts/probar-calendario.mjs",
+    "test:racha": "node scripts/probar-racha.mjs",
     "db:migrar": "node --env-file=.env.local scripts/migrar.mjs",
     "api:deploy": "expo export --platform web && eas deploy --prod --environment production"
   },
@@ -51,6 +52,7 @@
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "react-native": "0.81.5",
+    "react-native-android-widget": "^0.26.0",
     "react-native-calendars": "^1.1314.0",
     "react-native-gesture-handler": "~2.28.0",
     "react-native-notify-kit": "^10.10.0",

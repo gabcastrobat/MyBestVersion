@@ -8,7 +8,8 @@ dispositivo con AsyncStorage.
 
 | Tab      | Qué hace |
 | -------- | -------- |
-| Hoy      | Saludo con tu foto, personaje con el progreso del día y el cuy, widgets de comida, agua y gasto, hábitos agrupados por mañana/tarde/noche y tareas |
+| Hoy      | Saludo con tu foto, personaje con el progreso del día y el cuy, tarjeta de racha, widgets de comida, agua y gasto, hábitos agrupados por mañana/tarde/noche y tareas |
+| Racha    | Días seguidos avanzando en tus objetivos, mejor racha, próximo hito, últimas 4 semanas, recordatorios (racha en peligro / objetivos del día) y widgets de Android (desde Hoy o Más) |
 | Más      | Menú con Mi día, Listas, Mi plan, Gym, Alarmas, Gastos y Perfil (las pestañas de la barra son Hoy, Hábitos, Tareas, Calendario y Más) |
 | Hábitos  | Rutinas y hábitos ancla unificados: hora con recordatorio (opcional), versión mínima, días fijos (L–D) o meta de días por semana, mapa de los últimos 7 días y máx. 3 hábitos ancla; incluye la cola de metas por área y el historial |
 | Mi día   | El guion del día con cosas cortas (tender la cama, desayunar...): rutina de todos los días + lo de solo hoy/mañana, agrupado por mañana/tarde/noche, con aviso opcional a la hora; ideas rápidas y una rutina base para arrancar (desde Más o Hoy) |
@@ -100,6 +101,35 @@ Van aparte de Tareas y Hábitos: no dan XP ni llevan racha.
   salta los días en que ya está marcado, así no suena lo que ya hiciste. Las
   listas usan `lista:<id>` (DATE, el texto dice lo que falta). Se rehacen al cambiar algo, al abrir la app y al llegar datos de
   otro dispositivo; se borran al cerrar sesión.
+
+### Racha, recordatorios y widgets
+
+```
+src/racha/calculo.js  →  src/storage/racha.js  →  useRacha / TarjetaRacha / app/racha.jsx
+ (JS puro, se prueba      (lee plan, historial     src/storage/recordatoriosRacha.js
+  con npm run test:racha)   y tareas; no escribe)  src/widgets/* (Android)
+```
+
+- **Racha general**: días seguidos en los que marcaste un hábito (completo o
+  mínimo), completaste una tarea, terminaste un entreno o un bloque de
+  enfoque. Hoy no la rompe hasta medianoche. Es distinta a la racha de cada
+  hábito (`racha()` en `storage/plan.js`).
+- **Recordatorios** (`racha:<fecha>` y `objetivos:<fecha>`, ajustes locales en
+  `racha_recordatorios`): "racha en peligro" por la noche (prendido por
+  defecto, 8:00 PM; no suena si ese día ya sumaste) y "objetivos del día" por
+  la mañana (apagado por defecto). Avisos DATE para los próximos 7 días, como
+  la bitácora. Se rehacen al marcar algo, al volver a la app y al llegar
+  datos de otro dispositivo (`src/racha/refrescar.js`, que escucha las
+  escrituras de `almacen`); se borran al cerrar sesión.
+- **Widgets de Android** (`react-native-android-widget`): `RachaWidget` (2×2)
+  y `HoyWidget` (4×2, redimensionable: racha, avance de hoy y lo pendiente).
+  Se configuran en `app.json` (plugin) y se registran en `index.js`, que
+  ahora es el `main` de la app. Android los refresca cada 30 min y la app los
+  redibuja al instante cuando cambia algo. Con bloqueo con huella el widget
+  Hoy oculta los nombres. `src/widgets/disenos.jsx` lleva `"use no memo"`:
+  el React Compiler rompe los widgets. **Requieren recompilar el APK**; en
+  un APK viejo la app funciona igual, solo sin widgets.
+- Los widgets de iPhone necesitarían `expo-widgets`, que es de SDK 55+.
 
 ### Gamificación (estilo Habitica)
 

@@ -14,6 +14,13 @@ const GRUPOS = [
     titulo: "Organiza tu día",
     destinos: [
       {
+        ruta: "/racha",
+        icono: "flame-outline",
+        titulo: "Racha y recordatorios",
+        sub: "Tus días seguidos, avisos para no aflojar y widgets",
+        nuevo: true,
+      },
+      {
         ruta: "/midia",
         icono: "sunny-outline",
         titulo: "Mi día",
