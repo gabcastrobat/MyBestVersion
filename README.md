@@ -187,6 +187,11 @@ eas env:set --name GEMINI_API_KEY --value "<tu clave>" --environment production 
 npm run api:deploy
 ```
 
+¿La IA no analiza? Abre `https://mybestversion.expo.app/api/comida/estado` en el
+navegador (`app/api/comida/estado+api.ts`): dice si falta la clave, si la clave o
+el modelo fallan y si falta la tabla `uso_ia` (`npm run db:migrar`). No gasta cuota
+ni muestra secretos.
+
 ## Desarrollo
 
 ```bash
