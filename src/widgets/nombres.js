@@ -1,0 +1,7 @@
+// Nombres de los widgets. Tienen que ser IGUALES a los de app.json
+// (plugin "react-native-android-widget" → widgets[].name): con ese nombre
+// se genera la clase nativa de cada uno.
+export const WIDGETS = {
+  racha: "RachaWidget",
+  hoy: "HoyWidget",
+};

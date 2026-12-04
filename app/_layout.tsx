@@ -9,6 +9,7 @@ import { BloqueoApp } from "../src/components/BloqueoApp";
 import { PantallaCuenta } from "../src/components/PantallaCuenta";
 import { colors } from "../src/constants/colors";
 import { useNotificationObserver } from "../src/hooks/useNotificationObserver";
+import { refrescarRacha, vigilarRacha } from "../src/racha/refrescar";
 import { pedirPermisos } from "../src/storage/notificaciones";
 import { reprogramarAlarmas } from "../src/storage/programadorAlarmas";
 import { reprogramarRecordatorioBitacora } from "../src/storage/recordatorioBitacora";
@@ -44,6 +45,7 @@ const OCULTAS = [
   { name: "enfoque", title: "Enfoque", atras: true },
   { name: "armario", title: "Armario", atras: true },
   { name: "perfil", title: "Perfil", atras: true },
+  { name: "racha", title: "Racha", atras: true },
   { name: "entreno", title: "Entreno en curso", atras: false },
 ];
 
@@ -98,7 +100,14 @@ function AppPrincipal() {
     // Mi día y Listas: los avisos de un solo día se van venciendo y los
     // cambios de otro dispositivo deben verse aquí
     reprogramarOrganizar();
+    // Racha: el aviso de "racha en peligro" y los widgets dicen tu racha
+    // real (también si sumaste hoy en otro celular)
+    refrescarRacha();
   }, [versionDatos]);
+
+  // Cada hábito o tarea que marcas rehace los avisos de racha y redibuja
+  // los widgets de la pantalla de inicio (ver src/racha/refrescar.js)
+  useEffect(() => vigilarRacha(), []);
 
   useEffect(() => {
     // Primero el permiso de notificaciones; después se vuelven a programar

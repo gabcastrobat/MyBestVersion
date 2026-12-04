@@ -106,6 +106,28 @@ export async function borrarPendientes() {
   await AsyncStorage.removeItem(K_PENDIENTES);
 }
 
+// Otros interesados en cada escritura (ej: la racha, para rehacer avisos y
+// widgets). A diferencia de `alCambiar`, aquí puede haber varios.
+const oyentes = new Set();
+
+/** Llama a `fn(clave)` después de cada escritura. Devuelve cómo dejar de escuchar. */
+export function escucharEscrituras(fn) {
+  oyentes.add(fn);
+  return () => oyentes.delete(fn);
+}
+
+function avisar(claves) {
+  for (const fn of oyentes) {
+    for (const k of claves) {
+      try {
+        fn(k);
+      } catch (e) {
+        console.log("Error en un oyente del almacén:", e);
+      }
+    }
+  }
+}
+
 const almacen = {
   getItem: (k) => AsyncStorage.getItem(k),
   getAllKeys: () => AsyncStorage.getAllKeys(),
@@ -113,14 +135,17 @@ const almacen = {
   async setItem(k, v) {
     await AsyncStorage.setItem(k, v);
     await marcar([k]);
+    avisar([k]);
   },
   async removeItem(k) {
     await AsyncStorage.removeItem(k);
     await marcar([k]);
+    avisar([k]);
   },
   async multiRemove(claves) {
     await AsyncStorage.multiRemove(claves);
     await marcar(claves);
+    avisar(claves);
   },
 };
 

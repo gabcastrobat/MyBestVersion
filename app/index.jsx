@@ -17,6 +17,7 @@ import { FilaMarcable } from "../src/components/FilaMarcable";
 import { TarjetaJefe } from "../src/components/juego/TarjetaJefe";
 import { TarjetaPersonaje } from "../src/components/juego/TarjetaPersonaje";
 import { TarjetaHabito } from "../src/components/TarjetaHabito";
+import { TarjetaRacha } from "../src/components/TarjetaRacha";
 import { colors } from "../src/constants/colors.js";
 import { espacio, radio, tipo } from "../src/constants/tema";
 import { useComida } from "../src/hooks/useComida";
@@ -26,6 +27,7 @@ import { useMiDia } from "../src/hooks/useMiDia";
 import { usePersonaje } from "../src/hooks/usePersonaje";
 import { usePerfil } from "../src/hooks/usePerfil";
 import { usePlan } from "../src/hooks/usePlan";
+import { useRacha } from "../src/hooks/useRacha";
 import { useTareas } from "../src/hooks/useTareas";
 import { itemsDelDia } from "../src/storage/miDia";
 import { habitosDeHoy } from "../src/storage/plan";
@@ -117,6 +119,8 @@ export default function HoyScreen() {
   });
   const { datos: miDia } = useMiDia();
   const { listas } = useListas();
+  // Racha general: días seguidos avanzando (se actualiza al marcar aquí mismo)
+  const { estado: estadoRacha } = useRacha();
 
   // Marcar una tarea: vibración suave solo al completar.
   // (Los hábitos se marcan dentro de TarjetaHabito, que ya vibra por su cuenta.)
@@ -218,6 +222,9 @@ export default function HoyScreen() {
       ) : (
         <View style={styles.tarjeta}>{progresoDia}</View>
       )}
+
+      {/* Racha general: días seguidos avanzando en tus objetivos */}
+      <TarjetaRacha estado={estadoRacha} onPress={() => router.push("/racha")} />
 
       {/* Jefe de la semana: la XP de hoy le pega */}
       <TarjetaJefe personaje={personaje} compacta onPress={() => router.push("/personaje")} />

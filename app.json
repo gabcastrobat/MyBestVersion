@@ -85,6 +85,36 @@
         {
           "faceIDPermission": "MyBestVersion usa Face ID para que solo tú puedas abrir tus datos."
         }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "RachaWidget",
+              "label": "Racha",
+              "description": "Tu racha de días seguidos avanzando en tus objetivos",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "none",
+              "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "HoyWidget",
+              "label": "Hoy",
+              "description": "Racha, avance del día y lo que te falta",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "maxResizeHeight": "220dp",
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
       ]
     ],
     "experiments": {
