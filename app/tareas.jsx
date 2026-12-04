@@ -31,6 +31,7 @@ import { pedirPermisos } from "../src/storage/notificaciones";
 import { fechaLocal, hoy, sumarDias } from "../src/utils/fechas";
 import { formatHora, horaADate } from "../src/utils/horas";
 import {
+  DURACION_POR_DEFECTO,
   esFechaValida,
   estaVencida,
   HORA_AVISO_POR_DEFECTO,
@@ -87,6 +88,24 @@ function etiquetaLarga(fecha) {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
+// Duración del bloque en el calendario (solo con hora)
+const DURACIONES = [
+  { valor: "15", texto: "15 min" },
+  { valor: "30", texto: "30 min" },
+  { valor: "60", texto: "1 h" },
+  { valor: "120", texto: "2 h" },
+  { valor: "180", texto: "3 h" },
+];
+
+// Opciones de duración; si la tarea trae otra (ej: 90 min), se agrega como chip
+function opcionesDuracion(actual) {
+  if (DURACIONES.some((d) => Number(d.valor) === actual)) return DURACIONES;
+  const h = Math.floor(actual / 60);
+  const m = actual % 60;
+  const texto = [h && `${h} h`, m && `${m} min`].filter(Boolean).join(" ");
+  return [...DURACIONES, { valor: String(actual), texto }];
+}
+
 // Texto de la fecha/hora de una tarea en su fila (null si no tiene fecha)
 function textoProgramacion(t) {
   if (!t.fecha) return null;
@@ -97,8 +116,10 @@ function textoProgramacion(t) {
 
 export default function TareasScreen() {
   const router = useRouter();
-  const { fecha: fechaParam } = useLocalSearchParams();
-  const { tareas, error: errorCarga, reintentar, agregar, toggle, editar, eliminar } =
+  // Desde el calendario: ?fecha=YYYY-MM-DD[&min=minutos] crea una tarea en ese
+  // día (y hora); ?editar=<id> abre esa tarea
+  const { fecha: fechaParam, min: minParam, editar: editarParam } = useLocalSearchParams();
+  const { tareas, cargando, error: errorCarga, reintentar, agregar, toggle, editar, eliminar } =
     useTareas();
   const { datos: completadas } = useCargaEnFoco(leerCompletadas, []);
   const [verCompletadas, setVerCompletadas] = useState(false);
@@ -110,6 +131,7 @@ export default function TareasScreen() {
   const [fecha, setFecha] = useState(null);
   const [hora, setHora] = useState(null);
   const [avisar, setAvisar] = useState(true);
+  const [duracion, setDuracion] = useState(DURACION_POR_DEFECTO);
   const [picker, setPicker] = useState(null); // null | "date" | "time"
   // null = creando una tarea nueva; un id = editando esa tarea.
   // Así el MISMO modal sirve para crear y para editar.
@@ -118,22 +140,48 @@ export default function TareasScreen() {
   // Fila deslizada abierta: se cierra si cancelas el borrado
   const abiertas = useRef({});
 
-  // ?fecha=YYYY-MM-DD llega desde el calendario ("Programar tarea para este
-  // día"): abre el formulario de una tarea nueva con ese día ya elegido.
+  // ?fecha=YYYY-MM-DD[&min=…] llega desde el calendario (el botón + o tocar un
+  // hueco de la grilla): abre una tarea nueva con ese día y hora ya elegidos.
   useEffect(() => {
     if (!fechaParam) return;
     if (esFechaValida(fechaParam)) {
+      const minutos = Number(minParam);
+      let horaInicial = null;
+      if (minParam !== undefined && Number.isFinite(minutos)) {
+        horaInicial = new Date();
+        horaInicial.setHours(Math.floor(minutos / 60), minutos % 60, 0, 0);
+      }
       setEditandoId(null);
       setNombre("");
       setPrioridad("Media");
       setFecha(fechaParam);
-      setHora(null);
+      setHora(horaInicial);
+      setDuracion(DURACION_POR_DEFECTO);
       setAvisar(true);
       setError("");
       setModalVisible(true);
     }
-    router.setParams({ fecha: undefined });
-  }, [fechaParam, router]);
+    router.setParams({ fecha: undefined, min: undefined });
+  }, [fechaParam, minParam, router]);
+
+  // ?editar=<id> (tocar una tarea en el calendario): abre su edición en
+  // cuanto las tareas están cargadas
+  useEffect(() => {
+    if (!editarParam || cargando) return;
+    const tarea = tareas.find((t) => t.id === editarParam);
+    if (tarea) {
+      setEditandoId(tarea.id);
+      setNombre(tarea.nombre);
+      setPrioridad(tarea.prioridad);
+      setFecha(tarea.fecha ?? null);
+      setHora(tarea.hora ? horaADate(tarea.hora) : null);
+      setDuracion(tarea.duracion || DURACION_POR_DEFECTO);
+      setAvisar(tarea.fecha ? !!tarea.avisar : true);
+      setError("");
+      setModalVisible(true);
+    }
+    router.setParams({ editar: undefined });
+  }, [editarParam, cargando, tareas, router]);
 
   function abrirNueva() {
     setEditandoId(null);
@@ -141,6 +189,7 @@ export default function TareasScreen() {
     setPrioridad("Media");
     setFecha(null);
     setHora(null);
+    setDuracion(DURACION_POR_DEFECTO);
     setAvisar(true);
     setError("");
     setModalVisible(true);
@@ -153,6 +202,7 @@ export default function TareasScreen() {
     setPrioridad(tarea.prioridad);
     setFecha(tarea.fecha ?? null);
     setHora(tarea.hora ? horaADate(tarea.hora) : null);
+    setDuracion(tarea.duracion || DURACION_POR_DEFECTO);
     // Si aún no estaba programada, al ponerle fecha el aviso arranca prendido
     setAvisar(tarea.fecha ? !!tarea.avisar : true);
     setError("");
@@ -170,6 +220,7 @@ export default function TareasScreen() {
       fecha,
       hora: fecha && hora ? formatHora(hora) : null,
       avisar: !!fecha && avisar,
+      duracion: fecha && hora ? duracion : null,
     };
     try {
       if (editandoId) await editar(editandoId, datos);
@@ -584,6 +635,17 @@ export default function TareasScreen() {
                   </TouchableOpacity>
                 )}
               </View>
+              {hora && (
+                <>
+                  <Text style={styles.label}>Duración (en el calendario)</Text>
+                  <Chips
+                    opciones={opcionesDuracion(duracion)}
+                    valor={String(duracion)}
+                    onCambiar={(v) => setDuracion(Number(v))}
+                    color={colors.accent}
+                  />
+                </>
+              )}
               <View style={styles.switchFila}>
                 <Ionicons
                   name="notifications-outline"

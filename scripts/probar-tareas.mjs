@@ -110,19 +110,27 @@ prueba("calendario: pendientes con fecha agrupadas por día y por hora", () => {
 });
 
 prueba("limpiar programación: sin fecha no hay hora ni aviso", () => {
-  assert.deepEqual(limpiarProgramacion({}), { fecha: null, hora: null, avisar: false });
+  const sinNada = { fecha: null, hora: null, avisar: false, duracion: null };
+  assert.deepEqual(limpiarProgramacion({}), sinNada);
   assert.deepEqual(
-    limpiarProgramacion({ fecha: null, hora: "3:00 PM", avisar: true }),
-    { fecha: null, hora: null, avisar: false },
+    limpiarProgramacion({ fecha: null, hora: "3:00 PM", avisar: true, duracion: 30 }),
+    sinNada,
   );
   assert.deepEqual(
     limpiarProgramacion({ fecha: "2026-12-10", hora: "3:00 PM", avisar: true }),
-    { fecha: "2026-12-10", hora: "3:00 PM", avisar: true },
+    { fecha: "2026-12-10", hora: "3:00 PM", avisar: true, duracion: 60 },
   );
   assert.deepEqual(
-    limpiarProgramacion({ fecha: "2026-12-10" }),
-    { fecha: "2026-12-10", hora: null, avisar: false },
+    limpiarProgramacion({ fecha: "2026-12-10", hora: "3:00 PM", duracion: 30 }).duracion,
+    30,
   );
+  // Sin hora no hay duración; y se acota a 5 min – 12 h
+  assert.deepEqual(
+    limpiarProgramacion({ fecha: "2026-12-10", duracion: 90 }),
+    { fecha: "2026-12-10", hora: null, avisar: false, duracion: null },
+  );
+  assert.equal(limpiarProgramacion({ fecha: "2026-12-10", hora: "1:00 PM", duracion: 2000 }).duracion, 720);
+  assert.equal(limpiarProgramacion({ fecha: "2026-12-10", hora: "1:00 PM", duracion: 1 }).duracion, 5);
   assert.throws(() => limpiarProgramacion({ fecha: "10/12/2026" }));
   assert.throws(() => limpiarProgramacion({ fecha: "2026-12-10", hora: "15:00" }));
 });

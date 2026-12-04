@@ -7,6 +7,7 @@
 //   fecha:  "2026-12-10" | null   → día en que toca
 //   hora:   "3:30 PM"    | null   → hora del aviso (mismo formato que hábitos)
 //   avisar: boolean               → manda notificación ese día
+//   duracion: minutos | null      → alto del bloque en el calendario (con hora)
 //
 // Regla de oro: una tarea PENDIENTE con fecha posterior a hoy es "programada"
 // y no cuenta para el día de hoy. Si la completas antes, pasa a la lista de
@@ -17,6 +18,9 @@ const HORA_VALIDA = /^\d{1,2}:\d{2} (AM|PM)$/;
 
 // Si la tarea tiene fecha pero no hora, el aviso llega a esta hora
 export const HORA_AVISO_POR_DEFECTO = "8:00 AM";
+
+// Duración por defecto de una tarea con hora (como un evento de Google Calendar)
+export const DURACION_POR_DEFECTO = 60;
 
 // Cuántos avisos de tareas se programan como máximo (los más cercanos).
 // iOS solo guarda 64 notificaciones programadas para TODA la app (hábitos,
@@ -52,11 +56,16 @@ export function tareasDeHoy(tareas, hoyStr) {
   return tareas.filter((t) => !esProgramada(t, hoyStr));
 }
 
-/** Minutos desde medianoche, para ordenar. Sin hora → al final del día. */
-function minutos(hora) {
-  if (!esHoraValida(hora)) return 24 * 60 + 1;
+/** "7:30 PM" → minutos desde medianoche (1170). Hora inválida o null → null. */
+export function aMinutos(hora) {
+  if (!esHoraValida(hora)) return null;
   const { h, m } = partirHora(hora);
   return h * 60 + m;
+}
+
+/** Minutos desde medianoche, para ordenar. Sin hora → al final del día. */
+function minutos(hora) {
+  return aMinutos(hora) ?? 24 * 60 + 1;
 }
 
 /** Las programadas a futuro, de la más cercana a la más lejana. */
@@ -112,11 +121,22 @@ export function programadasPorFecha(tareas) {
  * Limpia los campos de programación que llegan de la pantalla.
  * Sin fecha no hay hora ni aviso. Lanza error si algo viene mal formado.
  */
-export function limpiarProgramacion({ fecha = null, hora = null, avisar = false }) {
+export function limpiarProgramacion({ fecha = null, hora = null, avisar = false, duracion = null }) {
   if (fecha === null || fecha === undefined || fecha === "") {
-    return { fecha: null, hora: null, avisar: false };
+    return { fecha: null, hora: null, avisar: false, duracion: null };
   }
   if (!esFechaValida(fecha)) throw new Error("La fecha de la tarea no es válida");
   if (hora && !esHoraValida(hora)) throw new Error("La hora de la tarea no es válida");
-  return { fecha, hora: hora || null, avisar: !!avisar };
+  // Sin hora no hay bloque: la duración solo vale con hora (5 min a 12 h)
+  const minutosDuracion = Number(duracion);
+  return {
+    fecha,
+    hora: hora || null,
+    avisar: !!avisar,
+    duracion: hora
+      ? Number.isFinite(minutosDuracion) && minutosDuracion > 0
+        ? Math.min(Math.max(Math.round(minutosDuracion), 5), 12 * 60)
+        : DURACION_POR_DEFECTO
+      : null,
+  };
 }

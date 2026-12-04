@@ -1,7 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
+// Directo (sin sincronizar): la vista elegida es preferencia de este teléfono
+import AsyncStorageLocal from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,11 +12,17 @@ import {
   View,
 } from "react-native";
 import { Calendar, LocaleConfig } from "react-native-calendars";
+import { agenda, eventosDelDia } from "../src/calendario/eventos";
+import { CALENDARIOS } from "../src/calendario/estilo";
+import { Chips } from "../src/components/Chips";
+import { GrillaHoras } from "../src/components/calendario/GrillaHoras";
+import { VistaAgenda } from "../src/components/calendario/VistaAgenda";
 import { colors } from "../src/constants/colors";
 import { useActividades } from "../src/hooks/useActividades";
+import { useEventosCalendario } from "../src/hooks/useEventosCalendario";
 import { MapaCalor } from "../src/components/MapaCalor";
 import { useResumenCalendario } from "../src/hooks/useResumenCalendario";
-import { hoy } from "../src/utils/fechas";
+import { diasDeLaSemana, hoy, sumarDias } from "../src/utils/fechas";
 import { estaVencida } from "../src/utils/tareasProgramadas";
 
 // Calendario en español (la librería viene en inglés por defecto)
@@ -63,11 +72,278 @@ function fechaLarga(fecha) {
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
+// ─── Pantalla: Día · Semana · Mes · Agenda, como Google Calendar ──────────
+
+const VISTAS = [
+  { valor: "dia", texto: "Día" },
+  { valor: "semana", texto: "Semana" },
+  { valor: "mes", texto: "Mes" },
+  { valor: "agenda", texto: "Agenda" },
+];
+const K_VISTA = "calendario_vista";
+const DIAS_AGENDA = 30;
+
+const aDate = (fecha) => {
+  const [a, m, d] = fecha.split("-").map(Number);
+  return new Date(a, m - 1, d);
+};
+const mayuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
+// Título de la barra: "Vie, 4 de diciembre" (día) o "Diciembre 2026" (semana)
+function tituloDe(vista, fecha, semana) {
+  if (vista === "dia") {
+    return mayuscula(
+      aDate(fecha).toLocaleDateString("es-CO", { weekday: "short", day: "numeric", month: "long" }),
+    );
+  }
+  // Mes y año por separado: toLocaleDateString con los dos da "diciembre de 2026"
+  const mes = (f, month) =>
+    mayuscula(aDate(f).toLocaleDateString("es-CO", { month }).replace(".", ""));
+  const [primero, ultimo] = [semana[0], semana[6]];
+  const anio = ultimo.slice(0, 4);
+  if (primero.slice(0, 7) === ultimo.slice(0, 7)) return `${mes(primero, "long")} ${anio}`;
+  return `${mes(primero, "short")} – ${mes(ultimo, "short")} ${anio}`;
+}
+
 export default function CalendarioScreen() {
   const router = useRouter();
-  const [seleccionada, setSeleccionada] = useState(hoy());
+  const hoyStr = hoy();
+  const [vista, setVista] = useState("semana");
+  const [seleccionada, setSeleccionada] = useState(hoyStr);
+  // "Mis calendarios": qué tipos se ven en Día / Semana / Agenda
+  const [visibles, setVisibles] = useState({ tarea: true, habito: true, midia: true });
+  const [diasAgenda, setDiasAgenda] = useState(DIAS_AGENDA);
+  const datos = useEventosCalendario();
+
+  // Recordar la última vista elegida (como Google)
+  useEffect(() => {
+    AsyncStorageLocal.getItem(K_VISTA)
+      .then((v) => VISTAS.some((x) => x.valor === v) && setVista(v))
+      .catch(() => {});
+  }, []);
+
+  function cambiarVista(v) {
+    setVista(v);
+    AsyncStorageLocal.setItem(K_VISTA, v).catch(() => {});
+  }
+
+  function verDia(fecha) {
+    setSeleccionada(fecha);
+    cambiarVista("dia");
+  }
+
+  const semana = useMemo(() => diasDeLaSemana(aDate(seleccionada)), [seleccionada]);
+  const diasVisibles = vista === "dia" ? [seleccionada] : semana;
+
+  const filtrar = (eventos) => eventos.filter((e) => visibles[e.tipo]);
+
+  const eventosPorDia = useMemo(() => {
+    const porDia = {};
+    for (const f of diasVisibles) {
+      porDia[f] = eventosDelDia(datos, f, hoyStr).filter((e) => visibles[e.tipo]);
+    }
+    return porDia;
+    // diasVisibles cambia de identidad en cada render; su contenido lo dan vista y seleccionada
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [datos, vista, seleccionada, visibles, hoyStr]);
+
+  // Agenda: desde el día elegido (o desde hoy, si se eligió uno pasado)
+  const desdeAgenda = seleccionada >= hoyStr ? seleccionada : hoyStr;
+  const diasDeAgenda =
+    vista === "agenda"
+      ? agenda(datos, desdeAgenda, diasAgenda, hoyStr)
+          .map((d) => ({ ...d, eventos: filtrar(d.eventos) }))
+          .filter((d) => d.eventos.length > 0)
+      : [];
+
+  function mover(delta) {
+    setSeleccionada((f) => sumarDias(f, vista === "dia" ? delta : 7 * delta));
+  }
+
+  // Tocar un hueco (o el +): nueva tarea para ese día y hora
+  function crearEn(fecha, minutos = null) {
+    if (fecha < hoyStr) {
+      Alert.alert("Ese día ya pasó", "Las tareas se programan de hoy en adelante.");
+      return;
+    }
+    const conHora = Number.isFinite(minutos) ? `&min=${minutos}` : "";
+    router.push(`/tareas?fecha=${fecha}${conHora}`);
+  }
+
+  function abrirEvento(ev) {
+    if (ev.tipo === "tarea") router.push(`/tareas?editar=${ev.refId}`);
+    else if (ev.tipo === "habito") router.push("/rutinas");
+    else router.push("/midia");
+  }
+
+  return (
+    <View style={st.pantalla}>
+      {/* Barra: ‹ título › y "Hoy" */}
+      {vista !== "mes" && (
+        <View style={st.barra}>
+          {vista !== "agenda" && (
+            <TouchableOpacity
+              onPress={() => mover(-1)}
+              style={st.flecha}
+              accessibilityRole="button"
+              accessibilityLabel={vista === "dia" ? "Día anterior" : "Semana anterior"}
+            >
+              <Ionicons name="chevron-back" size={22} color={colors.text} />
+            </TouchableOpacity>
+          )}
+          <Text style={st.titulo} numberOfLines={1}>
+            {vista === "agenda" ? "Agenda" : tituloDe(vista, seleccionada, semana)}
+          </Text>
+          {vista !== "agenda" && (
+            <TouchableOpacity
+              onPress={() => mover(1)}
+              style={st.flecha}
+              accessibilityRole="button"
+              accessibilityLabel={vista === "dia" ? "Día siguiente" : "Semana siguiente"}
+            >
+              <Ionicons name="chevron-forward" size={22} color={colors.text} />
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            style={st.hoyBtn}
+            onPress={() => setSeleccionada(hoyStr)}
+            accessibilityRole="button"
+          >
+            <Text style={st.hoyTexto}>Hoy</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      <View style={st.controles}>
+        <Chips opciones={VISTAS} valor={vista} onCambiar={cambiarVista} color={colors.accent} />
+        {vista !== "mes" && (
+          <View style={st.filtros} accessibilityLabel="Calendarios visibles">
+            {Object.entries(CALENDARIOS).map(([tipo, cal]) => {
+              const activo = visibles[tipo];
+              return (
+                <TouchableOpacity
+                  key={tipo}
+                  style={[st.filtro, activo && { borderColor: cal.color }]}
+                  onPress={() => setVisibles((v) => ({ ...v, [tipo]: !v[tipo] }))}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: activo }}
+                >
+                  <View
+                    style={[
+                      st.filtroCaja,
+                      { borderColor: cal.color },
+                      activo && { backgroundColor: cal.color },
+                    ]}
+                  >
+                    {activo && <Ionicons name="checkmark" size={11} color={colors.onAccent} />}
+                  </View>
+                  <Text style={[st.filtroTexto, activo && { color: colors.text }]}>{cal.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+      </View>
+
+      {vista === "mes" ? (
+        <VistaMes seleccionada={seleccionada} setSeleccionada={setSeleccionada} onVerDia={verDia} />
+      ) : vista === "agenda" ? (
+        <VistaAgenda
+          dias={diasDeAgenda}
+          hoyStr={hoyStr}
+          onEvento={abrirEvento}
+          onDia={verDia}
+          onMas={() => setDiasAgenda((n) => n + DIAS_AGENDA)}
+        />
+      ) : (
+        <GrillaHoras
+          dias={diasVisibles}
+          eventosPorDia={eventosPorDia}
+          hoyStr={hoyStr}
+          onHueco={crearEn}
+          onEvento={abrirEvento}
+          onDia={vista === "semana" ? verDia : undefined}
+          onDeslizar={mover}
+        />
+      )}
+
+      {/* + flotante, como en Google Calendar */}
+      <TouchableOpacity
+        style={st.fab}
+        onPress={() => crearEn(seleccionada >= hoyStr ? seleccionada : hoyStr)}
+        accessibilityRole="button"
+        accessibilityLabel="Nueva tarea programada"
+      >
+        <Ionicons name="add" size={30} color={colors.onAccent} />
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  pantalla: { flex: 1, backgroundColor: colors.background },
+  barra: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 8,
+    paddingTop: 4,
+    gap: 4,
+  },
+  flecha: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  titulo: { flex: 1, color: colors.text, fontSize: 18, fontWeight: "700", paddingHorizontal: 4 },
+  hoyBtn: {
+    backgroundColor: colors.card,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    minHeight: 36,
+    justifyContent: "center",
+  },
+  hoyTexto: { color: colors.text, fontWeight: "600" },
+  controles: { paddingHorizontal: 16, paddingTop: 8 },
+  filtros: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: -4, marginBottom: 8 },
+  filtro: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 10,
+    minHeight: 32,
+  },
+  filtroCaja: {
+    width: 16,
+    height: 16,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  filtroTexto: { color: colors.textMuted, fontSize: 12, fontWeight: "500" },
+  fab: {
+    position: "absolute",
+    right: 20,
+    bottom: 20,
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    backgroundColor: colors.accent,
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 6,
+    shadowColor: "#000",
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+  },
+});
+
+// ─── Vista Mes: el calendario mensual con puntos, el detalle del día y el
+// mapa de calor del año (lo que antes era toda la pantalla) ────────────────
+function VistaMes({ seleccionada, setSeleccionada, onVerDia }) {
+  const router = useRouter();
   // Mes que se está viendo ("YYYY-MM-DD", siempre día 01)
-  const [mesVisible, setMesVisible] = useState(hoy().slice(0, 8) + "01");
+  const [mesVisible, setMesVisible] = useState(seleccionada.slice(0, 8) + "01");
   // "Ancla" del calendario: mes al que saltamos con los botones de año o "Hoy".
   // `saltos` cuenta cada salto: al cambiar la `key`, React vuelve a crear el
   // calendario en el mes del ancla (aunque el ancla sea la misma que antes).
@@ -84,8 +360,6 @@ export default function CalendarioScreen() {
   const { resumen, dias, programadas } = useResumenCalendario();
   const extra = dias[seleccionada] ?? { bitacoras: [], kcal: 0, comidas: 0, gasto: 0 };
   const porHacer = programadas[seleccionada] ?? [];
-  // Desde hoy en adelante se puede programar una tarea para el día elegido
-  const sePuedeProgramar = seleccionada >= hoy();
   const { actividades } = useActividades(seleccionada);
 
   // Convertimos el resumen al formato que pide la librería:
@@ -186,7 +460,18 @@ export default function CalendarioScreen() {
       </View>
 
       {/* Historial del día seleccionado */}
-      <Text style={styles.diaTitulo}>{fechaLarga(seleccionada)}</Text>
+      <View style={styles.diaTituloFila}>
+        <Text style={styles.diaTitulo}>{fechaLarga(seleccionada)}</Text>
+        <TouchableOpacity
+          style={styles.verHorario}
+          onPress={() => onVerDia(seleccionada)}
+          accessibilityRole="button"
+          accessibilityLabel="Ver el día por horas"
+        >
+          <Ionicons name="time-outline" size={14} color={colors.textSecondary} />
+          <Text style={styles.verHorarioTexto}>Por horas</Text>
+        </TouchableOpacity>
+      </View>
       <Text style={styles.diaSub}>
         {resumenDia.length
           ? resumenDia.join(" · ")
@@ -303,19 +588,6 @@ export default function CalendarioScreen() {
         ))
       )}
 
-      {sePuedeProgramar && (
-        <TouchableOpacity
-          style={styles.programarBtn}
-          onPress={() => router.push(`/tareas?fecha=${seleccionada}`)}
-          accessibilityRole="button"
-        >
-          <Ionicons name="add-circle-outline" size={18} color={TIPOS.programada.color} />
-          <Text style={styles.programarTexto}>
-            {seleccionada === hoy() ? "Agregar tarea para hoy" : "Programar tarea para este día"}
-          </Text>
-        </TouchableOpacity>
-      )}
-
       {/* El año completo: tocar un cuadrito abre ese día arriba */}
       <MapaCalor
         resumen={resumen}
@@ -333,7 +605,8 @@ export default function CalendarioScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 20, paddingBottom: 40 },
+  // Abajo queda espacio para el botón + flotante
+  content: { padding: 20, paddingTop: 4, paddingBottom: 100 },
 
   aniosRow: {
     flexDirection: "row",
@@ -381,11 +654,23 @@ const styles = StyleSheet.create({
   punto: { width: 8, height: 8, borderRadius: 4 },
   leyendaTexto: { color: colors.textSecondary, fontSize: 12 },
 
+  diaTituloFila: { flexDirection: "row", alignItems: "center", gap: 8 },
   diaTitulo: {
+    flex: 1,
     fontSize: 18,
     fontWeight: "700",
     color: colors.text,
   },
+  verHorario: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: colors.card,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    minHeight: 32,
+  },
+  verHorarioTexto: { color: colors.textSecondary, fontSize: 12 },
   diaSub: { fontSize: 13, color: colors.textSecondary, marginBottom: 12 },
 
   emptyBox: {
@@ -405,19 +690,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   icono: { fontSize: 20 },
-  programarBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    marginTop: 12,
-    minHeight: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-  },
-  programarTexto: { color: colors.text, fontSize: 14, fontWeight: "500" },
+
   info: { flex: 1 },
   nombre: { color: colors.text, fontSize: 14, fontWeight: "500" },
   detalle: { color: colors.textSecondary, fontSize: 12, marginTop: 2 },
