@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { analizarClima } from "../src/armario/clima";
 import { paletaPorId } from "../src/armario/colorimetria";
 import { BuscadorCiudad, TestColorimetria } from "../src/components/armario/Hojas";
+import { HojaMejorarArmario, HojaOutfitsPrenda } from "../src/components/armario/HojasOutfits";
 import { PrendaEditor } from "../src/components/armario/PrendaEditor";
 import { TabArmario } from "../src/components/armario/TabArmario";
 import { TabCarrusel } from "../src/components/armario/TabCarrusel";
@@ -30,6 +31,8 @@ export default function ArmarioScreen() {
   const [editor, setEditor] = useState({ visible: false, prenda: null, n: 0 });
   const [verCiudad, setVerCiudad] = useState(false);
   const [verTest, setVerTest] = useState(false);
+  const [ancla, setAncla] = useState({ visible: false, prenda: null });
+  const [verTienda, setVerTienda] = useState(false);
 
   const { ajustes, clima } = armario;
   const analisis = useMemo(
@@ -43,6 +46,8 @@ export default function ArmarioScreen() {
     editarPrenda: (prenda) => setEditor((e) => ({ visible: true, prenda, n: e.n + 1 })),
     elegirCiudad: () => setVerCiudad(true),
     hacerTest: () => setVerTest(true),
+    armarCon: (prenda) => setAncla({ visible: true, prenda }),
+    mejorarArmario: () => setVerTienda(true),
     irA: setTab,
   };
 
@@ -71,8 +76,29 @@ export default function ArmarioScreen() {
         visible={editor.visible}
         prenda={editor.prenda}
         onClose={() => setEditor((e) => ({ ...e, visible: false }))}
+        ajustes={ajustes}
         onGuardar={armario.guardar}
         onEliminar={armario.eliminar}
+        onArmarOutfits={acciones.armarCon}
+      />
+      <HojaOutfitsPrenda
+        visible={ancla.visible}
+        ancla={ancla.prenda}
+        armario={armario}
+        analisis={analisis}
+        paleta={paleta}
+        onClose={() => setAncla((a) => ({ ...a, visible: false }))}
+        onMejorar={() => {
+          setAncla((a) => ({ ...a, visible: false }));
+          setVerTienda(true);
+        }}
+      />
+      <HojaMejorarArmario
+        visible={verTienda}
+        armario={armario}
+        analisis={analisis}
+        paleta={paleta}
+        onClose={() => setVerTienda(false)}
       />
       <BuscadorCiudad
         visible={verCiudad}

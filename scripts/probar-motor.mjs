@@ -5,7 +5,8 @@ import { createRequire } from "node:module";
 import { analizarClima as analizarClimaPuro } from "../src/armario/analisisClima.js";
 import { coloresDominantes, deltaE2000, esNeutro, hexALab } from "../src/armario/color.js";
 import { PRENDAS_EJEMPLO } from "../src/armario/ejemplos.js";
-import { faltantes, recomendar, reglasDuras } from "../src/armario/motor.js";
+import { faltantes, outfitsConPrenda, recomendar, reglasDuras } from "../src/armario/motor.js";
+import { colorDelTitulo, necesidades, prendaDesdeProducto, tipoDelTitulo } from "../src/armario/tienda.js";
 
 const require = createRequire(import.meta.url);
 const paletas = require("../src/armario/paletas.json").paletas;
@@ -114,6 +115,49 @@ prueba("Colorimetría influye en el puntaje", () => {
 
 prueba("Faltantes en armario vacío", () => {
   assert.equal(faltantes([]).length, 3);
+});
+
+prueba("Outfits en torno a una prenda: todos la llevan y no se repiten", () => {
+  const hoodie = prendas.find((p) => p.subtipo === "hoodie");
+  const clima = { tempAparenteMax: 18, tempAparenteMin: 12, probLluvia: 0, uvMax: 3 };
+  const { outfits } = outfitsConPrenda(prendas, hoodie, { clima, analisis: analizarClimaPuro(clima), ahora });
+  assert.ok(outfits.length >= 3, `solo ${outfits.length}`);
+  assert.ok(outfits.every((o) => o.lista.some((p) => p.id === hoodie.id)));
+  assert.equal(new Set(outfits.map((o) => o.id)).size, outfits.length);
+});
+
+prueba("Prenda de calor en día frío: se arma igual para día templado", () => {
+  const sandalias = prendas.find((p) => p.subtipo === "sandalias");
+  const clima = { tempAparenteMax: 9, tempAparenteMin: 4, probLluvia: 90, uvMax: 1 };
+  const r = outfitsConPrenda(prendas, sandalias, { clima, analisis: analizarClimaPuro(clima), ahora });
+  assert.ok(r.outfits.length > 0);
+  assert.equal(r.sinClima, true);
+});
+
+prueba("Tienda: título del producto → tipo y color", () => {
+  assert.deepEqual(tipoDelTitulo("Buzo Hoodie Mujer Seven Seven"), { tipo: "SUPERIOR", subtipo: "hoodie" });
+  assert.deepEqual(tipoDelTitulo("Chaqueta jean oversize hombre"), { tipo: "EXTERIOR", subtipo: "jean" });
+  assert.deepEqual(tipoDelTitulo("Camiseta básica"), { tipo: "SUPERIOR", subtipo: "camiseta" });
+  assert.equal(colorDelTitulo("Hoodie Club Varsity Hombre-Negro"), "#1C1C1C");
+  assert.equal(colorDelTitulo("Jean azul oscuro slim"), "#1B2A49");
+  assert.equal(colorDelTitulo("Tenis retro runner en cuero"), null);
+});
+
+prueba("Tienda: armario sin calzado ni chaqueta pide eso primero", () => {
+  const sinZapatos = prendas.filter((p) => !["CALZADO", "EXTERIOR"].includes(p.tipo));
+  const n = necesidades(sinZapatos, { silueta: "MASCULINA" });
+  assert.equal(n[0].tipo, "CALZADO");
+  assert.ok(n.some((x) => x.tipo === "EXTERIOR"));
+  const p = prendaDesdeProducto({ id: "x:1", title: "Tenis blancos cuero", image: "https://x/y.jpg", url: "https://x" }, n[0]);
+  assert.equal(p.tipo, "CALZADO");
+  assert.equal(p.colorPrincipal, "#F5F5F2");
+});
+
+prueba("Tienda: en clima cálido el acento de color es una camiseta, no un buzo", () => {
+  const neutras = prendas.filter((p) => p.esNeutro !== false);
+  const calor = analizarClimaPuro({ tempAparenteMax: 34, tempAparenteMin: 27, probLluvia: 10, uvMax: 10 });
+  const acento = necesidades(neutras, { silueta: "MASCULINA" }, null, calor).find((n) => /acento/.test(n.razon));
+  if (acento) assert.equal(acento.subtipo, "camiseta");
 });
 
 console.log(`\n${ok} pruebas OK`);

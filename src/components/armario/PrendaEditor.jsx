@@ -9,7 +9,52 @@ import { extraerColores, guardarFoto } from "../../armario/imagenes";
 import { colors } from "../../constants/colors";
 import { BottomSheet } from "../BottomSheet";
 import { Campo } from "../Campo";
+import { Maniqui, RECORTE_INICIAL, RecorteFoto } from "./Maniqui";
 import { BotonAccion, Chip, Escala, MiniPrenda, Muestra, vibrar } from "./ui";
+
+const ROL_MANIQUI = { SUPERIOR: "superior", INFERIOR: "inferior", FALDA: "inferior", VESTIDO: "pieza", EXTERIOR: "exterior", CALZADO: "calzado", ACCESORIO: "accesorio" };
+
+/** Mover / acercar el trozo de la foto que el maniquí usa como estampado. */
+function EncuadreEstampado({ form, set, ajustes }) {
+  const r = { ...RECORTE_INICIAL, ...(form.recorte || {}) };
+  const cambiar = (c) => {
+    vibrar();
+    const n = { ...r, ...c };
+    n.zoom = Math.max(1, Math.min(7, n.zoom));
+    n.x = Math.max(0, Math.min(1, n.x));
+    n.y = Math.max(0, Math.min(1, n.y));
+    set({ recorte: n });
+  };
+  const paso = 0.1 / r.zoom;
+  const Btn = ({ icono, onPress, etiqueta }) => (
+    <Pressable onPress={onPress} style={styles.encBtn} accessibilityRole="button" accessibilityLabel={etiqueta} hitSlop={4}>
+      <Ionicons name={icono} size={18} color={colors.text} />
+    </Pressable>
+  );
+  return (
+    <View style={styles.encuadre}>
+      <View style={{ alignItems: "center", gap: 8 }}>
+        <View style={styles.encVista}>
+          <RecorteFoto uri={form.foto} recorte={r} w={132} h={104} fondo={form.colorPrincipal || "#333"} difuminar={false} />
+        </View>
+        <View style={styles.encFila}>
+          <Btn icono="remove" etiqueta="Alejar" onPress={() => cambiar({ zoom: r.zoom - 0.3 })} />
+          <Btn icono="add" etiqueta="Acercar" onPress={() => cambiar({ zoom: r.zoom + 0.3 })} />
+          <Btn icono="refresh" etiqueta="Restablecer encuadre" onPress={() => cambiar(RECORTE_INICIAL)} />
+        </View>
+        <View style={styles.encFila}>
+          <Btn icono="arrow-back" etiqueta="Mover a la izquierda" onPress={() => cambiar({ x: r.x - paso })} />
+          <Btn icono="arrow-up" etiqueta="Mover arriba" onPress={() => cambiar({ y: r.y - paso })} />
+          <Btn icono="arrow-down" etiqueta="Mover abajo" onPress={() => cambiar({ y: r.y + paso })} />
+          <Btn icono="arrow-forward" etiqueta="Mover a la derecha" onPress={() => cambiar({ x: r.x + paso })} />
+        </View>
+      </View>
+      <View style={{ alignItems: "center" }}>
+        <Maniqui outfit={{ [ROL_MANIQUI[form.tipo] || "superior"]: form }} silueta={ajustes?.silueta} colorCuerpo={ajustes?.colorManiqui} alto={210} interactivo={false} />
+      </View>
+    </View>
+  );
+}
 
 function inicial(prenda) {
   if (prenda) return { ...prenda };
@@ -33,7 +78,7 @@ function inicial(prenda) {
  * Hoja para agregar o editar una prenda: foto → colores detectados →
  * tipo, patrón, abrigo y formalidad (todo editable: el usuario corrige).
  */
-export function PrendaEditor({ visible, prenda, onClose, onGuardar, onEliminar }) {
+export function PrendaEditor({ visible, prenda, ajustes, onClose, onGuardar, onEliminar, onArmarOutfits }) {
   const [form, setForm] = useState(() => inicial(prenda));
   const [analizando, setAnalizando] = useState(false);
   const [verPaleta, setVerPaleta] = useState(false);
@@ -248,6 +293,22 @@ export function PrendaEditor({ visible, prenda, onClose, onGuardar, onEliminar }
             <Chip key={p.id} compacto texto={p.nombre} activo={form.patron === p.id} onPress={() => set({ patron: p.id })} />
           ))}
         </View>
+        {(form.patron === "ESTAMPADO" || form.patron === "ESTAMPADO_TOTAL") && form.tipo ? (
+          form.foto ? (
+            <>
+              <Text style={styles.tip}>
+                {form.patron === "ESTAMPADO"
+                  ? "Encuadra el estampado de tu foto: es lo que verá el maniquí en el pecho."
+                  : "Encuadra un trozo de la tela: se usa como textura de toda la prenda."}
+              </Text>
+              <EncuadreEstampado form={form} set={set} ajustes={ajustes} />
+            </>
+          ) : (
+            <Text style={styles.tip}>
+              Agrega una foto y el maniquí mostrará tu estampado real. Sin foto se dibuja un gráfico simple con el segundo color.
+            </Text>
+          )
+        ) : null}
 
         {form.tipo ? (
           <>
@@ -299,6 +360,17 @@ export function PrendaEditor({ visible, prenda, onClose, onGuardar, onEliminar }
         {error ? <Text style={styles.error}>{error}</Text> : null}
 
         <View style={{ gap: 10, marginTop: 20, marginBottom: 8 }}>
+          {prenda && onArmarOutfits ? (
+            <BotonAccion
+              titulo="Armar outfits con esta prenda"
+              icono="sparkles-outline"
+              variante="acento"
+              onPress={() => {
+                onClose();
+                onArmarOutfits(prenda);
+              }}
+            />
+          ) : null}
           <BotonAccion titulo={prenda ? "Guardar cambios" : "Agregar al armario"} icono="checkmark" variante="claro" onPress={guardar} deshabilitado={analizando} />
           {prenda ? <BotonAccion titulo="Eliminar prenda" icono="trash-outline" variante="oscuro" onPress={confirmarEliminar} /> : null}
           <Pressable onPress={onClose} style={styles.cancelar} accessibilityRole="button">
@@ -347,6 +419,10 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
   prop: { color: colors.textMuted, fontSize: 10 },
   error: { color: colors.danger, fontSize: 13, marginTop: 14 },
+  encuadre: { flexDirection: "row", alignItems: "center", justifyContent: "space-around", marginTop: 12, padding: 12, borderRadius: 18, backgroundColor: colors.input },
+  encVista: { width: 132, height: 104, borderRadius: 12, overflow: "hidden", borderWidth: 1, borderColor: ACENTO },
+  encFila: { flexDirection: "row", gap: 6 },
+  encBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: "#2a2a2a", alignItems: "center", justifyContent: "center" },
   cancelar: { minHeight: 44, alignItems: "center", justifyContent: "center" },
   cancelarTexto: { color: colors.textSecondary, fontSize: 14 },
 });

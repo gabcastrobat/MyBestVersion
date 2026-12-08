@@ -1,3 +1,4 @@
+import { Image } from "expo-image";
 import { useState } from "react";
 import { Animated, PanResponder, StyleSheet, View } from "react-native";
 import { COLOR_MANIQUI, infoSubtipo } from "../../armario/catalogo";
@@ -26,7 +27,7 @@ function colorSecundario(prenda, principal) {
 }
 
 /** Bloque con sombreado lateral (da volumen) y patrón opcional. */
-function Pieza({ s, x, y, w, h, color, r = 0, radios, rot, origen = "top", patron, color2, borde, children, sombra = true }) {
+function Pieza({ s, x, y, w, h, color, r = 0, radios, rot, origen = "top", patron, color2, borde, children, sombra = true, textura }) {
   const estiloRadios = radios
     ? {
         borderTopLeftRadius: radios[0] * s,
@@ -52,21 +53,90 @@ function Pieza({ s, x, y, w, h, color, r = 0, radios, rot, origen = "top", patro
         borde ? { borderWidth: 1 * s, borderColor: borde } : null,
       ]}
     >
-      {patron && patron !== "LISO" ? (
-        <Patron tipo={patron} color={color2} w={w} h={h} s={s} />
-      ) : null}
-      {sombra ? (
-        <>
-          <View style={[styles.luz, { width: `${28}%` }]} />
-          <View style={[styles.sombra, { width: `${30}%` }]} />
-        </>
+      {textura ? (
+        <RecorteFoto uri={textura.uri} recorte={textura.recorte} w={w * s} h={h * s} fondo={color} difuminar={false} />
+      ) : patron && patron !== "LISO" ? (
+        <Patron tipo={patron} color={color2} colorBase={color} w={w} h={h} s={s} />
       ) : null}
       {children}
+      {sombra ? (
+        <>
+          <View pointerEvents="none" style={[styles.luz, { width: `${28}%` }]} />
+          <View pointerEvents="none" style={[styles.sombra, { width: `${30}%` }]} />
+        </>
+      ) : null}
     </View>
   );
 }
 
-function Patron({ tipo, color, w, h, s }) {
+export const RECORTE_INICIAL = { x: 0.5, y: 0.4, zoom: 2.4 };
+
+/**
+ * Muestra un trozo de la foto de la prenda (el estampado) dentro de un
+ * rectángulo de w × h px. `recorte` = centro del trozo en la foto (0-1) y
+ * cuánto se acerca (zoom 1 = el ancho de la foto entra justo).
+ * Los bordes se funden con el color de la tela para que no se vea "pegado".
+ */
+export function RecorteFoto({ uri, recorte, w, h, fondo, difuminar = true }) {
+  const [aspecto, setAspecto] = useState(0.8);
+  const r = { ...RECORTE_INICIAL, ...(recorte || {}) };
+  const anchoImg = w * r.zoom;
+  const altoImg = anchoImg / aspecto;
+  return (
+    <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: w, height: h, overflow: "hidden", backgroundColor: fondo }}>
+      <Image
+        source={{ uri }}
+        onLoad={(e) => {
+          const { width, height } = e?.source || {};
+          if (width && height) setAspecto(width / height);
+        }}
+        contentFit="fill"
+        style={{ position: "absolute", width: anchoImg, height: altoImg, left: w / 2 - r.x * anchoImg, top: h / 2 - r.y * altoImg }}
+      />
+      {difuminar && fondo
+        ? [0.55, 0.3, 0.14].map((op, i) => (
+            <View
+              key={i}
+              style={{ position: "absolute", left: i * 1.5, top: i * 1.5, right: i * 1.5, bottom: i * 1.5, borderWidth: 1.6, borderColor: fondo, opacity: op, borderRadius: 3 }}
+            />
+          ))
+        : null}
+    </View>
+  );
+}
+
+/**
+ * Estampado frontal en el pecho: el trozo real de la foto si la hay; si no,
+ * un gráfico sobrio (bloque + "texto") en el segundo color, nunca puntos.
+ */
+function Grafico({ s, prenda, ancho, alto, top }) {
+  const w = ancho * s;
+  const h = alto * s;
+  const estilo = { position: "absolute", top: top * s, left: "50%", marginLeft: -w / 2, width: w, height: h };
+  if (prenda.foto) {
+    return (
+      <View style={estilo}>
+        <RecorteFoto uri={prenda.foto} recorte={prenda.recorte} w={w} h={h} fondo={prenda.color} />
+      </View>
+    );
+  }
+  const c = prenda.color2;
+  return (
+    <View style={[estilo, { alignItems: "center", justifyContent: "center", gap: 2.2 * s }]}>
+      <View style={{ width: w * 0.42, height: h * 0.42, borderRadius: 3 * s, borderWidth: 1.6 * s, borderColor: c, opacity: 0.9 }} />
+      <View style={{ width: w * 0.86, height: 3 * s, borderRadius: 1.5 * s, backgroundColor: c, opacity: 0.9 }} />
+      <View style={{ width: w * 0.56, height: 2 * s, borderRadius: 1 * s, backgroundColor: c, opacity: 0.6 }} />
+    </View>
+  );
+}
+
+// Pseudoaleatorio estable (el estampado no "baila" entre renders)
+function semilla(n) {
+  const x = Math.sin(n * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+function Patron({ tipo, color, colorBase, w, h, s }) {
   const items = [];
   if (tipo === "RAYAS") {
     for (let y = 3; y < h; y += 9) {
@@ -79,13 +149,28 @@ function Patron({ tipo, color, w, h, s }) {
     for (let x = 4; x < w; x += 12) {
       items.push(<View key={`v${x}`} style={{ position: "absolute", top: 0, bottom: 0, left: x * s, width: 3 * s, backgroundColor: color, opacity: 0.5 }} />);
     }
-  } else if (tipo === "ESTAMPADO") {
-    let fila = 0;
-    for (let y = 5; y < h; y += 11) {
-      for (let x = fila % 2 ? 10 : 4; x < w; x += 12) {
-        items.push(<View key={`${x}-${y}`} style={{ position: "absolute", left: x * s, top: y * s, width: 4.5 * s, height: 4.5 * s, borderRadius: 3 * s, backgroundColor: color, opacity: 0.85 }} />);
-      }
-      fila++;
+  } else if (tipo === "ESTAMPADO_TOTAL") {
+    // Manchas orgánicas de distinto tamaño, giro y tono (no una grilla)
+    const tonos = [color, ajustarLuz(colorBase, 18), ajustarLuz(color, -12)];
+    const n = Math.round((w * h) / 70);
+    for (let i = 0; i < n; i++) {
+      const tam = 3 + semilla(i + w) * 7;
+      items.push(
+        <View
+          key={i}
+          style={{
+            position: "absolute",
+            left: (semilla(i * 3 + h) * w - tam / 2) * s,
+            top: (semilla(i * 7 + 1) * h - tam / 2) * s,
+            width: tam * s,
+            height: tam * (0.5 + semilla(i * 5) * 0.6) * s,
+            borderRadius: tam * s,
+            backgroundColor: tonos[i % 3],
+            opacity: 0.7,
+            transform: [{ rotate: `${Math.round(semilla(i * 11) * 180)}deg` }],
+          }}
+        />,
+      );
     }
   } else if (tipo === "TEXTURA") {
     for (let y = 2; y < h; y += 5) {
@@ -120,7 +205,20 @@ function rasgosPrenda(p) {
   if (!p) return null;
   const info = infoSubtipo(p);
   const color = p.colorPrincipal || p.colores?.[0]?.hex || "#888888";
-  return { ...info, subtipo: p.subtipo, color, color2: colorSecundario(p, color), patron: p.patron || "LISO" };
+  const original = p.patron || "LISO";
+  return {
+    ...info,
+    subtipo: p.subtipo,
+    color,
+    color2: colorSecundario(p, color),
+    // El estampado en el pecho NO se repite por toda la tela (ni en mangas)
+    patron: original === "ESTAMPADO" ? "LISO" : original,
+    grafico: original === "ESTAMPADO",
+    foto: p.foto || null,
+    recorte: p.recorte || null,
+    // Estampado completo + foto: la tela misma de la foto como textura
+    textura: original === "ESTAMPADO_TOTAL" && p.foto ? { uri: p.foto, recorte: { ...(p.recorte || {}), zoom: Math.max(3, p.recorte?.zoom || 0) } } : null,
+  };
 }
 
 export function Maniqui({ outfit, silueta = "FEMENINA", colorCuerpo = "GRIS", alto = 360, interactivo = true }) {
@@ -189,7 +287,11 @@ export function Maniqui({ outfit, silueta = "FEMENINA", colorCuerpo = "GRIS", al
       >
         <Pieza s={s} x={0} y={0} w={S.brazo} h={largoBrazo} color={piel} r={S.brazo / 2} />
         {manga ? (
-          <Pieza s={s} x={-2} y={-4} w={S.brazo + 4} h={manga + 4} color={superiorVisible.color} radios={[8, 8, 4, 4]} patron={superiorVisible.patron} color2={superiorVisible.color2} />
+          <Pieza s={s} x={-2} y={-4} w={S.brazo + 4} h={manga + 4} color={superiorVisible.color} radios={[8, 8, 4, 4]} patron={superiorVisible.patron} color2={superiorVisible.color2} textura={superiorVisible.textura}>
+            {superiorVisible.capa === "MEDIA" ? (
+              <View style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: 7 * s, backgroundColor: ajustarLuz(superiorVisible.color, -10) }} />
+            ) : null}
+          </Pieza>
         ) : null}
         {mangaExt ? (
           <Pieza s={s} x={-3} y={-6} w={S.brazo + 6} h={mangaExt + 6} color={ext.color} radios={[9, 9, 5, 5]} patron={ext.patron} color2={ext.color2}>
@@ -277,6 +379,7 @@ export function Maniqui({ outfit, silueta = "FEMENINA", colorCuerpo = "GRIS", al
   const yTorso = 56;
   const finSuperior = superiorVisible ? (superiorVisible.capa === "MEDIA" ? 186 : 180) : 0;
   const anchoTorsoSup = sup?.manga === "sin" ? S.hombros - 10 : S.hombros + 4;
+  const esHoodie = !!sup?.capucha;
 
   return (
     <View
@@ -335,8 +438,10 @@ export function Maniqui({ outfit, silueta = "FEMENINA", colorCuerpo = "GRIS", al
         {pieza ? (
           <>
             <Trapecio s={s} x={caderaX - 2} y={166} wArriba={S.cadera + 4} extra={pieza.largo === "corto" ? 10 : pieza.largo === "midi" ? 18 : 24} h={pieza.largo === "corto" ? 84 : pieza.largo === "midi" ? 140 : 214} color={pieza.color} />
-            <Pieza s={s} x={hombroX - 2} y={yTorso - 2} w={S.hombros + 4} h={64} color={pieza.color} radios={[22, 22, 10, 10]} patron={pieza.patron} color2={pieza.color2} />
-            <Pieza s={s} x={Math.min(cinturaX, caderaX) - 4} y={110} w={Math.max(S.cintura, S.cadera) + 8} h={64} color={pieza.color} radios={[6, 6, 4, 4]} patron={pieza.patron} color2={pieza.color2} />
+            <Pieza s={s} x={hombroX - 2} y={yTorso - 2} w={S.hombros + 4} h={64} color={pieza.color} radios={[22, 22, 10, 10]} patron={pieza.patron} color2={pieza.color2} textura={pieza.textura}>
+              {pieza.grafico ? <Grafico s={s} prenda={pieza} ancho={Math.min(38, S.hombros * 0.48)} alto={30} top={18} /> : null}
+            </Pieza>
+            <Pieza s={s} x={Math.min(cinturaX, caderaX) - 4} y={110} w={Math.max(S.cintura, S.cadera) + 8} h={64} color={pieza.color} radios={[6, 6, 4, 4]} patron={pieza.patron} color2={pieza.color2} textura={pieza.textura} />
             <Pieza s={s} x={cinturaX - 2} y={146} w={S.cintura + 4} h={6} color={ajustarLuz(pieza.color, -16)} r={3} sombra={false} />
           </>
         ) : null}
@@ -344,7 +449,11 @@ export function Maniqui({ outfit, silueta = "FEMENINA", colorCuerpo = "GRIS", al
         {/* Superior */}
         {sup ? (
           <>
-            <Pieza s={s} x={CX - anchoTorsoSup / 2} y={yTorso - 3} w={anchoTorsoSup} h={66} color={sup.color} radios={[22, 22, 8, 8]} patron={sup.patron} color2={sup.color2} />
+            <Pieza s={s} x={CX - anchoTorsoSup / 2} y={yTorso - 3} w={anchoTorsoSup} h={66} color={sup.color} radios={[22, 22, 8, 8]} patron={sup.patron} color2={sup.color2} textura={sup.textura}>
+              {sup.grafico ? (
+                <Grafico s={s} prenda={sup} ancho={Math.min(46, anchoTorsoSup * 0.56)} alto={esHoodie ? 32 : 36} top={esHoodie ? 25 : 17} />
+              ) : null}
+            </Pieza>
             <Pieza
               s={s}
               x={Math.min(cinturaX, caderaX) - 4}
@@ -355,13 +464,43 @@ export function Maniqui({ outfit, silueta = "FEMENINA", colorCuerpo = "GRIS", al
               radios={[6, 6, 8, 8]}
               patron={sup.patron}
               color2={sup.color2}
+              textura={sup.textura}
             >
+              {/* Bolsillo canguro del hoodie */}
+              {esHoodie ? (
+                <View
+                  style={{
+                    position: "absolute",
+                    left: "19%",
+                    right: "19%",
+                    bottom: 9 * s,
+                    height: 25 * s,
+                    backgroundColor: ajustarLuz(sup.color, -5),
+                    borderTopWidth: 1.4 * s,
+                    borderLeftWidth: 1.2 * s,
+                    borderRightWidth: 1.2 * s,
+                    borderColor: ajustarLuz(sup.color, -18),
+                    borderTopLeftRadius: 9 * s,
+                    borderTopRightRadius: 9 * s,
+                  }}
+                />
+              ) : null}
               {sup.capa === "MEDIA" ? (
                 <View style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: 7 * s, backgroundColor: ajustarLuz(sup.color, -12) }} />
               ) : null}
             </Pieza>
             {/* Escote / cuello */}
-            {sup.cuello ? (
+            {esHoodie ? (
+              <>
+                {/* Borde de la capucha alrededor del cuello + cordones */}
+                <Pieza s={s} x={CX - 15} y={47} w={30} h={15} color={ajustarLuz(sup.color, -14)} radios={[4, 4, 15, 15]} sombra={false}>
+                  <View style={{ position: "absolute", left: 5 * s, right: 5 * s, top: 0, height: 9 * s, backgroundColor: pielSombra, borderBottomLeftRadius: 10 * s, borderBottomRightRadius: 10 * s }} />
+                </Pieza>
+                {[-6, 5].map((dx, i) => (
+                  <View key={dx} style={{ position: "absolute", left: (CX + dx) * s, top: 59 * s, width: 1.6 * s, height: (i ? 17 : 20) * s, borderRadius: 1 * s, backgroundColor: hexALch(sup.color).L > 70 ? "#BDBDBD" : "#EDEDED" }} />
+                ))}
+              </>
+            ) : sup.cuello ? (
               <>
                 <Pieza s={s} x={CX - 11} y={50} w={10} h={12} color={ajustarLuz(sup.color, 12)} rot={-28} r={2} sombra={false} />
                 <Pieza s={s} x={CX + 1} y={50} w={10} h={12} color={ajustarLuz(sup.color, 12)} rot={28} r={2} sombra={false} />
@@ -391,6 +530,7 @@ export function Maniqui({ outfit, silueta = "FEMENINA", colorCuerpo = "GRIS", al
                   radios={lado === "izq" ? [22, 4, 4, 8] : [4, 22, 8, 4]}
                   patron={ext.patron}
                   color2={ext.color2}
+                  textura={ext.textura}
                 >
                   {outfit.exterior.subtipo === "acolchada"
                     ? [0, 1, 2, 3, 4, 5].map((i) => (

@@ -133,7 +133,11 @@ export const PATRONES = [
   { id: "LISO", nombre: "Liso" },
   { id: "RAYAS", nombre: "Rayas" },
   { id: "CUADROS", nombre: "Cuadros" },
-  { id: "ESTAMPADO", nombre: "Estampado" },
+  // Gráfico/logo en el pecho (lo típico de un hoodie o camiseta estampada):
+  // en el maniquí se dibuja recortado de la foto real de la prenda.
+  { id: "ESTAMPADO", nombre: "Estampado en el pecho" },
+  // Estampado por toda la tela (flores, camuflado, tie-dye…)
+  { id: "ESTAMPADO_TOTAL", nombre: "Estampado completo" },
   { id: "TEXTURA", nombre: "Textura" },
 ];
 
