@@ -17,6 +17,8 @@ export function TabArmario({ armario, acciones }) {
   const { prendas } = armario;
   const { width } = useWindowDimensions();
   const [filtro, setFiltro] = useState("TODAS");
+  // Modo "elige la prenda protagonista": tocar una prenda arma outfits con ella
+  const [eligiendo, setEligiendo] = useState(false);
   const columnas = width > 700 ? 5 : 3;
   const tam = Math.floor((Math.min(width, 900) - 32 - (columnas - 1) * 10) / columnas);
 
@@ -51,6 +53,25 @@ export function TabArmario({ armario, acciones }) {
           <Stat num={stats.lavando} texto="lavando" icono="water-outline" />
           <Stat num={stats.olvidadas} texto="olvidadas" icono="time-outline" alerta={stats.olvidadas > 0} />
         </View>
+
+        {prendas.length ? (
+          <View style={styles.acciones}>
+            <Pressable
+              onPress={() => setEligiendo((e) => !e)}
+              style={[styles.accion, eligiendo && { backgroundColor: ACENTO, borderColor: ACENTO }]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: eligiendo }}
+            >
+              <Ionicons name={eligiendo ? "close" : "sparkles-outline"} size={18} color={eligiendo ? "#111" : ACENTO} />
+              <Text style={[styles.accionTexto, eligiendo && { color: "#111" }]}>{eligiendo ? "Cancelar" : "Armar con una prenda"}</Text>
+            </Pressable>
+            <Pressable onPress={acciones.mejorarArmario} style={styles.accion} accessibilityRole="button">
+              <Ionicons name="bag-handle-outline" size={18} color={ACENTO} />
+              <Text style={styles.accionTexto}>Mejorar mi armario</Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {eligiendo ? <Text style={styles.pista}>Toca la prenda que quieres lucir y te armo los outfits a su alrededor.</Text> : null}
 
         {stats.ejemplos > 0 ? (
           <View style={styles.banner}>
@@ -89,9 +110,14 @@ export function TabArmario({ armario, acciones }) {
                   <Pressable
                     key={p.id}
                     style={({ pressed }) => [{ width: tam, opacity: pressed ? 0.7 : 1 }]}
-                    onPress={() => acciones.editarPrenda(p)}
+                    onPress={() => {
+                      if (eligiendo) {
+                        setEligiendo(false);
+                        acciones.armarCon(p);
+                      } else acciones.editarPrenda(p);
+                    }}
                     accessibilityRole="button"
-                    accessibilityLabel={`${nombrePrenda(p)}. Editar`}
+                    accessibilityLabel={eligiendo ? `${nombrePrenda(p)}. Armar outfits` : `${nombrePrenda(p)}. Editar`}
                   >
                     <View style={p.estado && p.estado !== "ACTIVA" ? { opacity: 0.4 } : null}>
                       <MiniPrenda prenda={p} tam={tam} radio={18} />
@@ -144,6 +170,21 @@ const styles = StyleSheet.create({
   },
   statNum: { color: colors.text, fontSize: 22, fontWeight: "800" },
   statTexto: { color: colors.textMuted, fontSize: 11 },
+  acciones: { flexDirection: "row", gap: 10, paddingHorizontal: 16, marginTop: 12 },
+  accion: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    minHeight: 46,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: "#2c2c2c",
+  },
+  accionTexto: { color: colors.text, fontSize: 13, fontWeight: "700" },
+  pista: { color: ACENTO, fontSize: 12, paddingHorizontal: 16, marginTop: 8 },
   banner: {
     flexDirection: "row",
     alignItems: "center",

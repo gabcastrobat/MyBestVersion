@@ -270,7 +270,7 @@ export function reglasDuras(o, analisis, ocasion) {
     const ropa = o.lista.filter((p) => ["BASE", "MEDIA", "INFERIOR", "CALZADO"].includes(rasgos(p).capa));
     if (ropa.some((p) => !rasgos(p).deportiva)) return false;
   }
-  const protagonistas = r.filter((x) => ["RAYAS", "CUADROS", "ESTAMPADO"].includes(x.patron));
+  const protagonistas = r.filter((x) => ["RAYAS", "CUADROS", "ESTAMPADO", "ESTAMPADO_TOTAL"].includes(x.patron));
   if (protagonistas.length > 1) return false;
   return true;
 }
@@ -288,27 +288,51 @@ function armar(partes) {
   return { ...partes, lista };
 }
 
-export function generarCandidatos(prendas, analisis, ocasion) {
-  const activas = prendas.filter((p) => (p.estado || "ACTIVA") === "ACTIVA");
+/**
+ * @param {Object} [fija] prenda que TODOS los candidatos deben llevar
+ *   ("arma outfits en torno a esta prenda").
+ */
+export function generarCandidatos(prendas, analisis, ocasion, fija = null) {
+  const activas = prendas.filter((p) => (p.estado || "ACTIVA") === "ACTIVA" && p.id !== fija?.id);
   const porCapa = (capas) => activas.filter((p) => capas.includes(rasgos(p).capa));
   // Prendas olvidadas desempatan a su favor (sin azar: el resultado es estable)
   const ajuste = (p) =>
     -Math.abs(rasgos(p).abrigo - analisis.abrigoRequerido) -
     (p.vecesUsada || 0) * 0.001;
 
-  const superiores = mejores(porCapa(["BASE", "MEDIA"]), 9, ajuste);
-  const inferiores = mejores(porCapa(["INFERIOR"]), 8, ajuste);
-  const piezas = mejores(porCapa(["PIEZA_UNICA"]), 6, ajuste);
-  const exteriores = [null, ...mejores(porCapa(["EXTERIOR"]), 5, ajuste)];
-  const calzados = mejores(porCapa(["CALZADO"]), 5, ajuste);
+  const capaFija = fija ? rasgos(fija).capa : null;
+  const k = fija ? 2 : 1; // con una prenda fija se exploran más compañeras
+
+  let superiores = mejores(porCapa(["BASE", "MEDIA"]), 9 * k, ajuste);
+  let inferiores = mejores(porCapa(["INFERIOR"]), 8 * k, ajuste);
+  let piezas = mejores(porCapa(["PIEZA_UNICA"]), 6 * k, ajuste);
+  let exteriores = [null, ...mejores(porCapa(["EXTERIOR"]), 5 * k, ajuste)];
+  const calzados = mejores(porCapa(["CALZADO"]), 5 * k, ajuste);
   const accesorios = porCapa(["ACCESORIO"]);
-  const zapatos = calzados.length ? calzados : [null];
+  let zapatos = calzados.length ? calzados : [null];
 
   // Accesorio sugerido según el día: bufanda con frío, gorra/gafas con sol
-  const accesorio =
+  let accesorio =
     accesorios.find((a) => analisis.abrigoRequerido >= 4 && rasgos(a).frio) ||
     accesorios.find((a) => analisis.solFuerte && rasgos(a).sol) ||
     null;
+
+  if (capaFija === "BASE" || capaFija === "MEDIA") {
+    superiores = [fija];
+    piezas = [];
+  } else if (capaFija === "INFERIOR") {
+    inferiores = [fija];
+    piezas = [];
+  } else if (capaFija === "PIEZA_UNICA") {
+    piezas = [fija];
+    superiores = [];
+  } else if (capaFija === "EXTERIOR") {
+    exteriores = [fija];
+  } else if (capaFija === "CALZADO") {
+    zapatos = [fija];
+  } else if (capaFija === "ACCESORIO") {
+    accesorio = fija;
+  }
 
   const combos = [];
   for (const superior of superiores) {
@@ -435,6 +459,58 @@ export function seleccionDiversa(ordenados, n = 10) {
     if (!elegidos.includes(o)) elegidos.push(o);
   }
   return elegidos;
+}
+
+/** Día "promedio" para cuando no hay clima (o para ideas sin fecha). */
+export const ANALISIS_NEUTRO = {
+  abrigoRequerido: 2.5,
+  temporada: "PRIMAVERA",
+  porCapas: false,
+  lluvia: false,
+  lluviaFuerte: false,
+  solFuerte: false,
+  tDia: 19,
+};
+
+/**
+ * Outfits diseñados en torno a UNA prenda: todas las combinaciones de tu
+ * armario que la llevan, puntuadas con el mismo criterio del motor.
+ * Si el clima de hoy no deja ninguna (p. ej. un abrigo en día caluroso), se
+ * arma para un día templado y se marca `sinClima`.
+ * @returns {{ outfits: Object[], sinClima: boolean, faltan: string[] }}
+ */
+export function outfitsConPrenda(prendas, ancla, contexto) {
+  const { ocasion, n = 8 } = contexto;
+  let analisis = contexto.analisis || ANALISIS_NEUTRO;
+  let sinClima = !contexto.analisis;
+  let candidatos = generarCandidatos(prendas, analisis, ocasion, ancla);
+  if (candidatos.length === 0 && ocasion) candidatos = generarCandidatos(prendas, analisis, null, ancla);
+  if (candidatos.length === 0 && analisis !== ANALISIS_NEUTRO) {
+    analisis = ANALISIS_NEUTRO;
+    sinClima = true;
+    candidatos = generarCandidatos(prendas, analisis, null, ancla);
+  }
+  const ctx = { ...contexto, analisis, clima: sinClima ? { supuesto: true } : contexto.clima };
+  const puntuados = candidatos
+    .map((o) => ({ ...puntuar(o, ctx), id: claveOutfit(o.lista) }))
+    .sort((a, b) => b.puntaje - a.puntaje);
+  // Diversidad: dos outfits no repiten la misma compañera principal
+  const elegidos = [];
+  const companeras = (o) =>
+    o.lista.filter((p) => p.id !== ancla.id && !["CALZADO", "ACCESORIO"].includes(rasgos(p).capa)).map((p) => p.id);
+  for (const o of puntuados) {
+    if (elegidos.length >= n) break;
+    const ids = companeras(o).join("|");
+    if (!elegidos.some((e) => companeras(e).join("|") === ids)) elegidos.push(o);
+  }
+  for (const o of puntuados) {
+    if (elegidos.length >= Math.min(n, 4)) break;
+    if (!elegidos.includes(o)) elegidos.push(o);
+  }
+  // Qué capa le falta para cerrar un outfit con esta prenda
+  const capa = rasgos(ancla).capa;
+  const faltan = faltantes([...prendas.filter((p) => p.id !== ancla.id), { ...ancla, estado: "ACTIVA" }]);
+  return { outfits: elegidos, sinClima, faltan: capa ? faltan : [] };
 }
 
 /** Qué le falta al armario para poder recomendar. */
