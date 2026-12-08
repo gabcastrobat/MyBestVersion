@@ -41,12 +41,34 @@ app/api/*+api.ts  →  src/server/*  →  Neon (Postgres)
 
 - **Cuentas**: `POST /api/auth/registro`, `POST /api/auth/login`, `GET /api/auth/yo`,
   `POST /api/auth/password` (`{actual, nueva}` → token nuevo) y
-  `DELETE /api/auth/cuenta` (`{password}`: borra la cuenta y todos sus datos).
+  `DELETE /api/auth/cuenta` (`{password}` o `{codigo}`: borra la cuenta y todos sus datos).
   `POST /api/resumen/semana` (`{datos}` → resumen con IA; ver abajo).
   Contraseñas con PBKDF2-SHA256 + sal; la sesión es un JWT (180 días) guardado
   con `expo-secure-store`. Sin sesión, la app muestra `PantallaCuenta`.
   Cambiar la contraseña invalida los tokens anteriores (`password_cambiado_en`).
   El login se bloquea 15 min tras 8 fallos por correo o 30 por IP (`intentos_login`).
+- **Correos reales**: registrarse crea la cuenta sin confirmar y manda un código
+  de 6 números (`codigos_email`); la sesión llega con `POST /api/auth/verificar`
+  (`{email, codigo}`). Sin confirmar no hay token. `POST /api/auth/codigo`
+  (`{email, proposito: "verificar" | "recuperar"}`) reenvía el código o inicia
+  "olvidé mi contraseña", que termina en `POST /api/auth/restablecer`
+  (`{email, codigo, nueva}`). Los códigos vencen a los 15 min, aguantan 5
+  intentos y en la base solo queda su HMAC. Máx. 5 correos por hora por
+  dirección (20 por IP) y 60 s entre uno y otro (`envios_codigo`). Los correos
+  salen por Resend o Brevo (`src/server/correo.ts`).
+- **Contraseñas seguras** (`src/utils/reglasPassword.js`, la misma regla en la app
+  y en el servidor): mínimo 12 caracteres, sin obligar símbolos (guía NIST
+  SP 800-63B); no puede ser de las más comunes, una secuencia, repetida ni
+  armada con tu nombre o correo. El servidor además la busca en las contraseñas
+  filtradas de Have I Been Pwned (solo viajan 5 caracteres de su hash SHA-1).
+  La app muestra un medidor de fuerza (`MedidorPassword`).
+- **Google**: `POST /api/auth/google` (`{idToken}`). La app saca el token con
+  `@react-native-google-signin/google-signin` y el servidor comprueba la firma
+  de Google, el client ID (`GOOGLE_CLIENT_IDS`) y que el correo esté verificado.
+  Si ya había cuenta con ese correo se vinculan; si no, se crea una sin
+  contraseña (puede crearla luego con el código del correo). Si una cuenta
+  SIN confirmar tenía ese correo, su contraseña se descarta.
+  Pruebas: `npm run test:auth`.
 - **Datos**: los archivos de `src/storage` usan `src/sync/almacen.js` en vez de
   AsyncStorage. Escriben en el dispositivo (funciona sin internet) y marcan la
   clave como pendiente; `src/sync/motor.js` la sube a los 2 s y baja lo nuevo
@@ -64,9 +86,10 @@ app/api/*+api.ts  →  src/server/*  →  Neon (Postgres)
 - **Cerrar sesión** (Perfil → Cuenta) sube lo pendiente y borra los datos del
   dispositivo; vuelven al iniciar sesión.
 
-Esquema: `db/schema.sql` (`usuarios`, `datos_usuario`, `intentos_login`).
-Para aplicarlo (**obligatorio** tras actualizar: agrega `password_cambiado_en`
-e `intentos_login`, que usan el login y el cambio de contraseña):
+Esquema: `db/schema.sql` (`usuarios`, `datos_usuario`, `intentos_login`,
+`codigos_email`, `envios_codigo`). Para aplicarlo (**obligatorio** tras
+actualizar: agrega `email_verificado`, `google_sub`, `codigos_email` y
+`envios_codigo`; las cuentas que ya existían quedan confirmadas):
 
 ```bash
 npm run db:migrar
@@ -196,7 +219,7 @@ ni muestra secretos.
 
 ```bash
 npm install
-cp .env.example .env.local   # y completa DATABASE_URL y JWT_SECRET
+cp .env.example .env.local   # y completa DATABASE_URL y JWT_SECRET (el resto es opcional en desarrollo)
 npx expo start
 ```
 
@@ -210,7 +233,12 @@ Una sola vez, sube los secretos al entorno `production` de EAS:
 ```bash
 eas env:set --name DATABASE_URL --value "<cadena pooled de Neon>" --environment production --visibility sensitive
 eas env:set --name JWT_SECRET --value "<mismo valor que .env.local>" --environment production --visibility sensitive
+eas env:set --name RESEND_API_KEY --value "<clave de Resend>" --environment production --visibility sensitive
+eas env:set --name CORREO_REMITENTE --value "MyBestVersion <no-responder@tudominio.com>" --environment production --visibility plaintext
+eas env:set --name GOOGLE_CLIENT_IDS --value "<client ID Web>" --environment production --visibility plaintext
 ```
+
+(Con Brevo en vez de Resend: `BREVO_API_KEY` en lugar de `RESEND_API_KEY`.)
 
 Después, cada vez que cambie algo en `app/api` o `src/server`:
 
@@ -227,6 +255,25 @@ La URL resultante (`https://<nombre>.expo.app`) va en `app.json` →
 npx eas-cli login
 npx eas-cli build -p android --profile preview
 ```
+
+Para el botón de Google, el build necesita el client ID Web (va dentro de la app):
+
+```bash
+eas env:set --name EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID --value "<client ID Web>" --environment preview --environment production --visibility plaintext
+```
+
+Configurar Google (una vez, en [Google Cloud → Credenciales](https://console.cloud.google.com/apis/credentials)):
+
+1. Pantalla de consentimiento de OAuth (nombre de la app, tu correo).
+2. Client ID de tipo **Web** → ese valor va en `GOOGLE_CLIENT_IDS` y
+   `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`.
+3. Client ID de tipo **Android**, paquete `com.gabcastro.MyBestVersion` y la
+   huella **SHA-1** del certificado con que firma EAS (`npx eas-cli credentials`
+   → Android → Keystore). Uno por cada certificado (y el de Play App Signing si
+   publicas en Play Store). Si falta, Google responde `DEVELOPER_ERROR`.
+
+El botón no aparece en Expo Go, en web ni si falta `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`.
+Para iOS haría falta además un client ID iOS y `iosUrlScheme` en el plugin de `app.json`.
 
 - `preview` → `.apk` instalable directo (`android.buildType: "apk"`)
 - `production` → `.aab` para Play Store
