@@ -36,6 +36,18 @@ yarn-error.*
 !.env.example
 .env*.local
 
+# credenciales que nunca van al repo (Firebase, Google, firmas, cuentas de servicio)
+*.keystore
+google-services.json
+GoogleService-Info.plist
+credentials.json
+service-account*.json
+*-service-account.json
+.vercel/
+
+# ajustes locales de Claude Code (pueden tener permisos o tokens)
+.claude/settings.local.json
+
 # volcados generados por herramientas
 repomix-output.xml
 
