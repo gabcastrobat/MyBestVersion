@@ -5,9 +5,11 @@
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? "";
 
 export class ErrorApi extends Error {
-  constructor(mensaje, status) {
+  /** @param {object} datos - el cuerpo de la respuesta (ej: { pendiente: true }) */
+  constructor(mensaje, status, datos = {}) {
     super(mensaje);
     this.status = status;
+    this.datos = datos;
   }
 }
 
@@ -33,7 +35,7 @@ export async function llamar(ruta, { metodo = "GET", token, cuerpo } = {}) {
       res.status === 404
         ? "El servidor no tiene esta función todavía (falta volver a desplegarlo)."
         : `Error del servidor (${res.status})`;
-    throw new ErrorApi(datos.error ?? porDefecto, res.status);
+    throw new ErrorApi(datos.error ?? porDefecto, res.status, datos);
   }
   return datos;
 }

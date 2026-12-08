@@ -7,7 +7,23 @@ import { sql } from "./db";
 const ITERACIONES = 100_000;
 const DURACION_SESION = "180d";
 
-export type Usuario = { id: string; email: string; nombre: string };
+/** Lo que ve la app de la cuenta. Sin contraseña = entra solo con Google. */
+export type Usuario = { id: string; email: string; nombre: string; tienePassword: boolean };
+
+type FilaUsuario = { id: string; email: string; nombre: string; password_hash: string | null };
+
+export const publico = (f: FilaUsuario): Usuario => ({
+  id: f.id,
+  email: f.email,
+  nombre: f.nombre,
+  tienePassword: !!f.password_hash,
+});
+
+/** Correo en minúsculas y sin espacios, o null si no parece un correo. */
+export function normalizarEmail(email: unknown) {
+  const e = typeof email === "string" ? email.trim().toLowerCase() : "";
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && e.length <= 254 ? e : null;
+}
 
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 const deB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -34,7 +50,8 @@ export async function hashPassword(password: string) {
   return `pbkdf2$${ITERACIONES}$${b64(sal)}$${b64(hash)}`;
 }
 
-export async function verificarPassword(password: string, guardado: string) {
+export async function verificarPassword(password: string, guardado: string | null) {
+  if (!guardado) return false; // cuenta de Google sin contraseña
   const [tipo, iter, sal, hash] = guardado.split("$");
   if (tipo !== "pbkdf2") return false;
   const calculado = await derivar(password, deB64(sal), Number(iter));
@@ -46,13 +63,13 @@ export async function verificarPassword(password: string, guardado: string) {
   return dif === 0;
 }
 
-function secreto() {
+export function secreto() {
   const s = process.env.JWT_SECRET;
   if (!s || s.length < 32) throw new Error("Falta JWT_SECRET (mínimo 32 caracteres)");
   return new TextEncoder().encode(s);
 }
 
-export async function crearToken(usuario: Usuario) {
+export async function crearToken(usuario: Pick<Usuario, "id" | "email">) {
   return new SignJWT({ email: usuario.email })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(usuario.id)
@@ -70,9 +87,9 @@ export async function usuarioDe(request: Request): Promise<Usuario | null> {
     const { payload } = await jwtVerify(token, secreto(), { algorithms: ["HS256"] });
     if (!payload.sub) return null;
     const filas = (await sql()`
-      select id, email, nombre, password_cambiado_en
-      from usuarios where id = ${payload.sub}
-    `) as (Usuario & { password_cambiado_en: string | null })[];
+      select id, email, nombre, password_hash, password_cambiado_en
+      from usuarios where id = ${payload.sub} and email_verificado
+    `) as (FilaUsuario & { password_cambiado_en: string | null })[];
     const fila = filas[0];
     if (!fila) return null;
     // Un token emitido antes de cambiar la contraseña ya no vale.
@@ -82,7 +99,7 @@ export async function usuarioDe(request: Request): Promise<Usuario | null> {
       const cambio = Math.floor(new Date(fila.password_cambiado_en).getTime() / 1000);
       if (payload.iat < cambio) return null;
     }
-    return { id: fila.id, email: fila.email, nombre: fila.nombre };
+    return publico(fila);
   } catch {
     return null;
   }
@@ -93,13 +110,29 @@ export async function passwordCorrecta(usuarioId: string, password: unknown) {
   if (typeof password !== "string" || !password) return false;
   const filas = (await sql()`
     select password_hash from usuarios where id = ${usuarioId}
-  `) as { password_hash: string }[];
+  `) as { password_hash: string | null }[];
   return !!filas[0] && (await verificarPassword(password, filas[0].password_hash));
 }
 
-/** La contraseña nueva cumple las mismas reglas que al registrarse. */
-export function passwordValida(password: unknown): password is string {
-  return typeof password === "string" && password.length >= 8 && password.length <= 200;
+/** Guarda una contraseña nueva y cierra las sesiones de los otros dispositivos. */
+export async function guardarPassword(usuarioId: string, hash: string) {
+  // El momento del cambio sale del MISMO reloj que firma el token (en
+  // segundos, como `iat`): así el token nuevo nunca queda "antes" del cambio.
+  const segundos = Math.floor(Date.now() / 1000);
+  const filas = (await sql()`
+    update usuarios
+    set password_hash = ${hash},
+        password_cambiado_en = to_timestamp(${segundos}),
+        email_verificado = true
+    where id = ${usuarioId}
+    returning id, email, nombre, password_hash
+  `) as FilaUsuario[];
+  return publico(filas[0]);
+}
+
+/** Respuesta de "ya entraste": token de sesión + datos de la cuenta. */
+export async function respuestaSesion(u: Usuario, status = 200) {
+  return Response.json({ token: await crearToken(u), usuario: u }, { status });
 }
 
 // ─── Límite de intentos de inicio de sesión ────────────────────────────────
@@ -150,14 +183,13 @@ export function error(mensaje: string, status: number) {
 
 export const noAutorizado = () => error("Tu sesión expiró. Vuelve a iniciar sesión.", 401);
 
+/** Forma de los datos (las reglas de la contraseña van en passwords.ts). */
 export function validarCredenciales(body: unknown) {
   const { email, password, nombre } = (body ?? {}) as Record<string, unknown>;
-  const e = typeof email === "string" ? email.trim().toLowerCase() : "";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) || e.length > 254) {
-    return { error: "Escribe un correo válido." } as const;
-  }
-  if (typeof password !== "string" || password.length < 8 || password.length > 200) {
-    return { error: "La contraseña debe tener al menos 8 caracteres." } as const;
+  const e = normalizarEmail(email);
+  if (!e) return { error: "Escribe un correo válido." } as const;
+  if (typeof password !== "string" || !password || password.length > 400) {
+    return { error: "Escribe tu contraseña." } as const;
   }
   const n = typeof nombre === "string" ? nombre.trim().slice(0, 80) : "";
   return { email: e, password, nombre: n } as const;

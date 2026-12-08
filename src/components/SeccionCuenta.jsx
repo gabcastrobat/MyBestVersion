@@ -13,9 +13,11 @@ import { colors } from "../constants/colors";
 import { bloqueoActivo, bloqueoDisponible, cambiarBloqueo } from "../storage/bloqueo";
 import { exportarDatos } from "../sync/exportar";
 import { useSesion } from "../sync/sesion";
+import { problemaPassword } from "../utils/reglasPassword";
 import { Boton } from "./Boton";
 import { BottomSheet } from "./BottomSheet";
 import { Campo } from "./Campo";
+import { MedidorPassword } from "./MedidorPassword";
 
 // Bloque "Cuenta" del perfil: con qué cuenta estás, sincronizar, cambiar la
 // contraseña, exportar tus datos, salir y borrar la cuenta.
@@ -27,8 +29,13 @@ export function SeccionCuenta() {
     sincronizarAhora,
     salir,
     cambiarPassword,
+    pedirCodigoPassword,
+    crearPassword,
+    pedirCodigoBorrar,
     borrarCuenta,
   } = useSesion();
+  // Las cuentas de antes no traen el dato: todas tenían contraseña
+  const tienePassword = usuario?.tienePassword !== false;
   const [aviso, setAviso] = useState(null);
   // null | "password" | "borrar"
   const [hoja, setHoja] = useState(null);
@@ -111,6 +118,12 @@ export function SeccionCuenta() {
     <View style={styles.card}>
       <Text style={styles.titulo}>Cuenta</Text>
       <Text style={styles.email}>{usuario?.email}</Text>
+      {!tienePassword ? (
+        <View style={styles.fila}>
+          <Ionicons name="logo-google" size={14} color={colors.textSecondary} />
+          <Text style={styles.estado}>Entras con Google</Text>
+        </View>
+      ) : null}
       <View style={styles.fila}>
         {sincronizando ? (
           <ActivityIndicator size="small" color={colors.textSecondary} />
@@ -136,7 +149,9 @@ export function SeccionCuenta() {
         accessibilityRole="button"
       >
         <Ionicons name="key-outline" size={18} color={colors.text} />
-        <Text style={styles.botonTexto}>Cambiar contraseña</Text>
+        <Text style={styles.botonTexto}>
+          {tienePassword ? "Cambiar contraseña" : "Crear contraseña"}
+        </Text>
       </TouchableOpacity>
       {bloqueo !== null ? (
         <View style={styles.boton}>
@@ -173,21 +188,41 @@ export function SeccionCuenta() {
         <Text style={[styles.botonTexto, { color: colors.danger }]}>Borrar mi cuenta</Text>
       </TouchableOpacity>
 
-      <HojaPassword
-        visible={hoja === "password"}
-        onClose={() => setHoja(null)}
-        onGuardar={async (actual, nueva) => {
-          await cambiarPassword(actual, nueva);
-          setHoja(null);
-          Alert.alert(
-            "Contraseña cambiada",
-            "En tus otros dispositivos tendrás que volver a iniciar sesión.",
-          );
-        }}
-      />
+      {tienePassword ? (
+        <HojaPassword
+          visible={hoja === "password"}
+          usuario={usuario}
+          onClose={() => setHoja(null)}
+          onGuardar={async (actual, nueva) => {
+            await cambiarPassword(actual, nueva);
+            setHoja(null);
+            Alert.alert(
+              "Contraseña cambiada",
+              "En tus otros dispositivos tendrás que volver a iniciar sesión.",
+            );
+          }}
+        />
+      ) : (
+        <HojaCrearPassword
+          visible={hoja === "password"}
+          usuario={usuario}
+          onClose={() => setHoja(null)}
+          onPedirCodigo={pedirCodigoPassword}
+          onGuardar={async (codigo, nueva) => {
+            await crearPassword(codigo, nueva);
+            setHoja(null);
+            Alert.alert(
+              "Contraseña creada",
+              "Ahora puedes entrar con tu correo y contraseña, o con Google.",
+            );
+          }}
+        />
+      )}
       <HojaBorrar
         visible={hoja === "borrar"}
+        conPassword={tienePassword}
         onClose={() => setHoja(null)}
+        onPedirCodigo={pedirCodigoBorrar}
         onBorrar={borrarCuenta}
       />
     </View>
@@ -195,7 +230,7 @@ export function SeccionCuenta() {
 }
 
 // Formulario para cambiar la contraseña (pide la actual)
-function HojaPassword({ visible, onClose, onGuardar }) {
+function HojaPassword({ visible, usuario, onClose, onGuardar }) {
   const [actual, setActual] = useState("");
   const [nueva, setNueva] = useState("");
   const [error, setError] = useState(null);
@@ -211,8 +246,9 @@ function HojaPassword({ visible, onClose, onGuardar }) {
   async function guardar() {
     setError(null);
     if (!actual) return setError("Escribe tu contraseña actual.");
-    if (nueva.length < 8) return setError("La nueva debe tener al menos 8 caracteres.");
     if (nueva === actual) return setError("La nueva tiene que ser distinta.");
+    const problema = problemaPassword(nueva, usuario ?? {});
+    if (problema) return setError(problema);
     setEnviando(true);
     try {
       await onGuardar(actual, nueva);
@@ -236,13 +272,16 @@ function HojaPassword({ visible, onClose, onGuardar }) {
       />
       <Campo
         label="Contraseña nueva"
-        placeholder="Mínimo 8 caracteres"
+        placeholder="Una frase que solo tú sepas"
         value={nueva}
         onChangeText={setNueva}
         secureTextEntry
         autoCapitalize="none"
-        error={error}
+        autoComplete="new-password"
+        textContentType="newPassword"
       />
+      <MedidorPassword password={nueva} contexto={usuario ?? {}} />
+      {error ? <Text style={styles.errorTexto}>{error}</Text> : null}
       {enviando ? (
         <ActivityIndicator color={colors.text} style={styles.cargando} />
       ) : (
@@ -253,25 +292,135 @@ function HojaPassword({ visible, onClose, onGuardar }) {
   );
 }
 
-// Último paso para borrar la cuenta: confirmar con la contraseña
-function HojaBorrar({ visible, onClose, onBorrar }) {
+// Cuenta de Google sin contraseña: se crea con un código que llega al correo
+function HojaCrearPassword({ visible, usuario, onClose, onPedirCodigo, onGuardar }) {
+  const [enviado, setEnviado] = useState(false);
+  const [codigo, setCodigo] = useState("");
+  const [nueva, setNueva] = useState("");
+  const [error, setError] = useState(null);
+  const [enviando, setEnviando] = useState(false);
+
+  function cerrar() {
+    setEnviado(false);
+    setCodigo("");
+    setNueva("");
+    setError(null);
+    onClose();
+  }
+
+  async function correr(accion) {
+    setError(null);
+    setEnviando(true);
+    try {
+      await accion();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  function pedir() {
+    correr(async () => {
+      await onPedirCodigo();
+      setEnviado(true);
+    });
+  }
+
+  function guardar() {
+    if (codigo.length !== 6) return setError("Escribe los 6 números del código.");
+    const problema = problemaPassword(nueva, usuario ?? {});
+    if (problema) return setError(problema);
+    correr(async () => {
+      await onGuardar(codigo, nueva);
+      setEnviado(false);
+      setCodigo("");
+      setNueva("");
+    });
+  }
+
+  return (
+    <BottomSheet visible={visible} onClose={cerrar} titulo="Crear contraseña">
+      <Text style={styles.advertencia}>
+        {enviado
+          ? `Te mandamos un código a ${usuario?.email}. Escríbelo junto a tu contraseña nueva.`
+          : `Para crear una contraseña te mandamos un código a ${usuario?.email}.`}
+      </Text>
+      {enviado ? (
+        <>
+          <Campo
+            label="Código"
+            value={codigo}
+            onChangeText={(v) => setCodigo(v.replace(/\D/g, "").slice(0, 6))}
+            placeholder="123456"
+            keyboardType="number-pad"
+            maxLength={6}
+            autoComplete="one-time-code"
+            textContentType="oneTimeCode"
+          />
+          <Campo
+            label="Contraseña nueva"
+            placeholder="Una frase que solo tú sepas"
+            value={nueva}
+            onChangeText={setNueva}
+            secureTextEntry
+            autoCapitalize="none"
+            autoComplete="new-password"
+            textContentType="newPassword"
+          />
+          <MedidorPassword password={nueva} contexto={usuario ?? {}} />
+        </>
+      ) : null}
+      {error ? <Text style={styles.errorTexto}>{error}</Text> : null}
+      {enviando ? (
+        <ActivityIndicator color={colors.text} style={styles.cargando} />
+      ) : (
+        <Boton titulo={enviado ? "Guardar" : "Enviarme el código"} onPress={enviado ? guardar : pedir} />
+      )}
+      {enviado && !enviando ? <Boton titulo="Reenviar código" variante="texto" onPress={pedir} /> : null}
+      <Boton titulo="Cancelar" variante="texto" onPress={cerrar} />
+    </BottomSheet>
+  );
+}
+
+// Último paso para borrar la cuenta: confirmar con la contraseña (o, si
+// entras con Google y no tienes, con un código que llega al correo)
+function HojaBorrar({ visible, conPassword, onClose, onPedirCodigo, onBorrar }) {
   const [password, setPassword] = useState("");
+  const [codigo, setCodigo] = useState("");
+  const [codigoEnviado, setCodigoEnviado] = useState(false);
   const [error, setError] = useState(null);
   const [enviando, setEnviando] = useState(false);
 
   function cerrar() {
     setPassword("");
+    setCodigo("");
+    setCodigoEnviado(false);
     setError(null);
     onClose();
   }
 
+  async function pedirCodigo() {
+    setError(null);
+    setEnviando(true);
+    try {
+      await onPedirCodigo();
+      setCodigoEnviado(true);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setEnviando(false);
+    }
+  }
+
   async function borrar() {
     setError(null);
-    if (!password) return setError("Escribe tu contraseña para confirmar.");
+    if (conPassword && !password) return setError("Escribe tu contraseña para confirmar.");
+    if (!conPassword && codigo.length !== 6) return setError("Escribe los 6 números del código.");
     setEnviando(true);
     try {
       // Si sale bien, la sesión se cierra y esta pantalla desaparece
-      await onBorrar(password);
+      await onBorrar(conPassword ? { password } : { codigo });
     } catch (e) {
       setError(e.message);
       setEnviando(false);
@@ -281,17 +430,43 @@ function HojaBorrar({ visible, onClose, onBorrar }) {
   return (
     <BottomSheet visible={visible} onClose={cerrar} titulo="Borrar cuenta">
       <Text style={styles.advertencia}>
-        Escribe tu contraseña para confirmar. Todo se borra para siempre.
+        {conPassword
+          ? "Escribe tu contraseña para confirmar. Todo se borra para siempre."
+          : codigoEnviado
+            ? "Escribe el código que te mandamos al correo. Todo se borra para siempre."
+            : "Para confirmar te mandamos un código al correo. Todo se borra para siempre."}
       </Text>
-      <Campo
-        label="Contraseña"
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry
-        autoCapitalize="none"
-        error={error}
-      />
-      {enviando ? (
+      {conPassword ? (
+        <Campo
+          label="Contraseña"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          autoCapitalize="none"
+          error={error}
+        />
+      ) : codigoEnviado ? (
+        <Campo
+          label="Código"
+          value={codigo}
+          onChangeText={(v) => setCodigo(v.replace(/\D/g, "").slice(0, 6))}
+          placeholder="123456"
+          keyboardType="number-pad"
+          maxLength={6}
+          autoComplete="one-time-code"
+          textContentType="oneTimeCode"
+          error={error}
+        />
+      ) : error ? (
+        <Text style={styles.errorTexto}>{error}</Text>
+      ) : null}
+      {!conPassword && !codigoEnviado ? (
+        enviando ? (
+          <ActivityIndicator color={colors.text} style={styles.cargando} />
+        ) : (
+          <Boton titulo="Enviarme el código" onPress={pedirCodigo} />
+        )
+      ) : enviando ? (
         <ActivityIndicator color={colors.danger} style={styles.cargando} />
       ) : (
         <TouchableOpacity
@@ -317,6 +492,7 @@ const styles = StyleSheet.create({
   boton: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48 },
   botonTexto: { color: colors.text, fontSize: 15, fontWeight: "500" },
   advertencia: { color: colors.textSecondary, fontSize: 14, lineHeight: 20 },
+  errorTexto: { color: colors.danger, fontSize: 13, marginBottom: 10 },
   cargando: { marginVertical: 14 },
   botonPeligro: {
     backgroundColor: colors.danger,

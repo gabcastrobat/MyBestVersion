@@ -53,3 +53,40 @@ CREATE TABLE IF NOT EXISTS intentos_login (
 );
 CREATE INDEX IF NOT EXISTS intentos_login_email ON intentos_login (email, creado_en);
 CREATE INDEX IF NOT EXISTS intentos_login_ip ON intentos_login (ip, creado_en);
+
+-- ─── Correos reales y Google ─────────────────────────────────────────────
+
+-- ¿Ya se confirmó el correo con el código? Las cuentas que existían antes de
+-- este cambio quedan confirmadas (la columna nace con DEFAULT true y
+-- enseguida el default pasa a false para las cuentas nuevas). Repetir la
+-- migración no cambia nada: la columna ya existe.
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS email_verificado boolean NOT NULL DEFAULT true;
+ALTER TABLE usuarios ALTER COLUMN email_verificado SET DEFAULT false;
+
+-- Cuentas que entran con Google: el "sub" (id fijo de la cuenta de Google).
+-- Pueden no tener contraseña.
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS google_sub text;
+CREATE UNIQUE INDEX IF NOT EXISTS usuarios_google_sub ON usuarios (google_sub)
+  WHERE google_sub IS NOT NULL;
+ALTER TABLE usuarios ALTER COLUMN password_hash DROP NOT NULL;
+
+-- Códigos de 6 dígitos enviados al correo (confirmar, recuperar, borrar).
+-- Solo se guarda un HMAC del código, nunca el código.
+CREATE TABLE IF NOT EXISTS codigos_email (
+  email       text        NOT NULL,
+  proposito   text        NOT NULL,
+  codigo_hash text        NOT NULL,
+  intentos    integer     NOT NULL DEFAULT 0,
+  expira_en   timestamptz NOT NULL,
+  creado_en   timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (email, proposito)
+);
+
+-- Registro de correos enviados, para no dejar que nadie llene un buzón ajeno.
+CREATE TABLE IF NOT EXISTS envios_codigo (
+  email     text        NOT NULL,
+  ip        text        NOT NULL DEFAULT '',
+  creado_en timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS envios_codigo_email ON envios_codigo (email, creado_en);
+CREATE INDEX IF NOT EXISTS envios_codigo_ip ON envios_codigo (ip, creado_en);

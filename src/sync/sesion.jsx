@@ -11,6 +11,7 @@ import { limpiarRacha } from "../racha/refrescar";
 import almacen from "./almacen";
 import { escucharCambiosExternos } from "./cambiosExternos";
 import { llamar } from "./api";
+import { cerrarGoogle, pedirTokenGoogle } from "./google";
 import {
   borrarDatosLocales,
   configurarSync,
@@ -79,8 +80,25 @@ export function SesionProvider({ children }) {
       if (!token || !raw) return setEstado("sin_sesion");
       activar(token, JSON.parse(raw));
       sincronizarAhora();
+      // Datos de la cuenta al día (ej: si ya tiene contraseña). Sin internet
+      // no pasa nada: se queda con lo guardado.
+      llamar("/auth/yo", { token })
+        .then(({ usuario: u }) => guardarUsuario(u))
+        .catch(() => {});
     })();
   }, [activar, sincronizarAhora]);
+
+  async function guardarUsuario(u) {
+    await AsyncStorage.setItem(K_USUARIO_SESION, JSON.stringify(u));
+    setUsuario(u);
+  }
+
+  /** Token nuevo para ESTE dispositivo (tras cambiar o crear la contraseña). */
+  async function renovar(token, u) {
+    await guardarToken(token);
+    await AsyncStorage.setItem(K_USUARIO_SESION, JSON.stringify(u));
+    activar(token, u);
+  }
 
   // Cambios hechos fuera de las pantallas (ej: un hábito marcado desde el
   // widget con la app abierta en segundo plano): los hooks vuelven a leer
@@ -117,32 +135,75 @@ export function SesionProvider({ children }) {
       sincronizando,
       ultimaSync,
       sincronizarAhora,
+      /**
+       * Entra con correo y contraseña. Si el correo aún no está confirmado
+       * lanza un ErrorApi con `datos.pendiente` (llega un código al correo).
+       */
       entrar: (email, password) => entrarCon("/auth/login", { email, password }),
+      /** Crea la cuenta y manda el código al correo. NO abre la sesión. */
       registrarse: (nombre, email, password) =>
-        entrarCon("/auth/registro", { nombre, email, password }),
+        llamar("/auth/registro", { metodo: "POST", cuerpo: { nombre, email, password } }),
+      /** Confirma el correo con el código y abre la sesión. */
+      verificarCorreo: (email, codigo) => entrarCon("/auth/verificar", { email, codigo }),
+      /** Manda otro código: "verificar" (cuenta nueva) o "recuperar" (contraseña). */
+      pedirCodigo: (email, proposito) =>
+        llamar("/auth/codigo", { metodo: "POST", cuerpo: { email, proposito } }),
+      /** Contraseña nueva con el código de "olvidé mi contraseña"; abre la sesión. */
+      restablecer: (email, codigo, nueva) =>
+        entrarCon("/auth/restablecer", { email, codigo, nueva }),
+      /** Entra con Google. Devuelve false si la persona canceló. */
+      async entrarConGoogle() {
+        const idToken = await pedirTokenGoogle();
+        if (!idToken) return false;
+        try {
+          await entrarCon("/auth/google", { idToken });
+        } catch (e) {
+          await cerrarGoogle(); // que la próxima vez deje elegir otra cuenta
+          throw e;
+        }
+        return true;
+      },
       /**
        * Cambia la contraseña. El servidor invalida los tokens viejos (los
        * otros dispositivos tendrán que volver a entrar) y devuelve uno nuevo.
        */
       async cambiarPassword(actual, nueva) {
-        const { token } = await llamar("/auth/password", {
+        const { token, usuario: u } = await llamar("/auth/password", {
           metodo: "POST",
           token: tokenRef.current,
           cuerpo: { actual, nueva },
         });
-        await guardarToken(token);
-        activar(token, usuario);
+        await renovar(token, u);
       },
+      /** Cuenta de Google sin contraseña: le manda al correo el código para crearla. */
+      pedirCodigoPassword: () =>
+        llamar("/auth/codigo", {
+          metodo: "POST",
+          cuerpo: { email: usuario?.email, proposito: "recuperar" },
+        }),
+      /** Crea la contraseña con ese código (cierra las otras sesiones). */
+      async crearPassword(codigo, nueva) {
+        const { token, usuario: u } = await llamar("/auth/restablecer", {
+          metodo: "POST",
+          cuerpo: { email: usuario?.email, codigo, nueva },
+        });
+        await renovar(token, u);
+      },
+      /** Para borrar una cuenta sin contraseña: código al correo. */
+      pedirCodigoBorrar: () =>
+        llamar("/auth/cuenta", { metodo: "POST", token: tokenRef.current }),
       /**
        * Borra la cuenta y todos sus datos en la nube, y deja el dispositivo
        * limpio. No se puede deshacer.
+       * @param {{ password?: string, codigo?: string }} confirmacion
        */
-      async borrarCuenta(password) {
+      async borrarCuenta(confirmacion) {
         await llamar("/auth/cuenta", {
           metodo: "DELETE",
           token: tokenRef.current,
-          cuerpo: { password },
+          cuerpo: confirmacion,
         });
+        await cerrarGoogle();
         await borrarDatosLocales();
         await olvidarSesion();
         await reprogramarAlarmas().catch(() => {});
@@ -166,6 +227,7 @@ export function SesionProvider({ children }) {
         }
         await borrarDatosLocales();
         await olvidarSesion();
+        await cerrarGoogle();
         await reprogramarAlarmas().catch(() => {});
         await cancelarRecordatoriosHabitos().catch(() => {});
         await cancelarOrganizar().catch(() => {});
