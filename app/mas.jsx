@@ -3,6 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActualizarApp } from "../src/components/ActualizarApp";
 import { colors } from "../src/constants/colors.js";
 import { espacio, radio, tipo } from "../src/constants/tema";
 
@@ -183,6 +184,12 @@ export default function MasScreen() {
           </View>
         </View>
       ))}
+      <View style={styles.grupo}>
+        <Text style={styles.grupoTitulo}>App</Text>
+        <View style={styles.grupoCaja}>
+          <ActualizarApp />
+        </View>
+      </View>
     </ScrollView>
   );
 }

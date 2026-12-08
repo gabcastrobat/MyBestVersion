@@ -15,7 +15,8 @@
     "test:racha": "node scripts/probar-racha.mjs",
     "test:widgets": "node scripts/probar-widgets.cjs",
     "db:migrar": "node --env-file=.env.local scripts/migrar.mjs",
-    "api:deploy": "expo export --platform web && eas deploy --prod --environment production"
+    "api:deploy": "expo export --platform web && eas deploy --prod --environment production",
+    "app:update": "eas update --channel preview --platform android --environment preview"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
@@ -47,6 +48,7 @@
     "expo-status-bar": "~3.0.9",
     "expo-symbols": "~1.0.8",
     "expo-system-ui": "~6.0.9",
+    "expo-updates": "~29.0.20",
     "expo-web-browser": "~15.0.10",
     "jose": "^6.2.18",
     "jpeg-js": "^0.4.4",
