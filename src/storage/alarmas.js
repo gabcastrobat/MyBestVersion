@@ -1,5 +1,6 @@
 // Igual que AsyncStorage, pero además sincroniza con la nube (ver sync/almacen.js)
 import AsyncStorage from "../sync/almacen";
+import { textoHora12 } from "../utils/hora12";
 
 // Alarmas estilo Alarmy: solo se apagan haciendo un ejercicio.
 //
@@ -189,7 +190,7 @@ export function textoDias(dias) {
   return DIAS_SEMANA.filter((d) => set.has(d.dia)).map((d) => d.corto).join(" ");
 }
 
-// 7:05 → "07:05"
+// 7:05 → "7:05 a. m."; 19:05 → "7:05 p. m." (con a. m./p. m. para no confundir mañana y tarde)
 export function textoHora(hora, minuto) {
-  return `${String(hora).padStart(2, "0")}:${String(minuto).padStart(2, "0")}`;
+  return textoHora12(hora, minuto);
 }
