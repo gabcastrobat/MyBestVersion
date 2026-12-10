@@ -3,9 +3,12 @@
 // 2. Los ordena con un puntaje ponderado y explicable:
 //    clima · armonía · colorimetría · rotación · ánimo · ocasión.
 // 3. Devuelve una selección diversa: el primero es el "outfit del día".
+// Estructura de un outfit: camiseta (siempre) + capa media opcional (buzo,
+// hoodie o camisa) + inferior + chaqueta opcional + calzado + accesorio.
+// Buzo/hoodie y chaqueta nunca van juntos.
 // JS puro: se prueba con `node scripts/probar-motor.mjs`.
 
-import { infoSubtipo, nombrePrenda, OCASIONES } from "./catalogo.js";
+import { enCatalogo, infoSubtipo, nombrePrenda, OCASIONES } from "./catalogo.js";
 import { deltaEHex, difTono, esNeutro, hexALch } from "./color.js";
 
 export const PESOS = {
@@ -49,8 +52,9 @@ export function claveOutfit(lista) {
 
 export function abrigoOutfit(o) {
   const r = (p) => (p ? rasgos(p).abrigo : 0);
-  const sup = o.pieza ? r(o.pieza) : r(o.superior);
-  const inf = o.pieza ? r(o.pieza) : r(o.inferior);
+  // La camiseta debajo de un buzo o camisa suma un poco de abrigo
+  const sup = o.media ? r(o.media) + 0.3 : r(o.superior);
+  const inf = r(o.inferior);
   let total = 0.45 * sup + 0.25 * inf + (o.exterior ? 0.6 * r(o.exterior) : 0);
   if (o.calzado && rasgos(o.calzado).abrigo >= 4) total += 0.15;
   if (o.accesorio && rasgos(o.accesorio).frio) total += 0.35;
@@ -138,7 +142,7 @@ export function puntajeArmonia(o) {
 
 export function puntajeColorimetria(o, paleta) {
   if (!paleta) return 0.5;
-  const cerca = o.exterior || o.superior || o.pieza;
+  const cerca = o.exterior || o.media || o.superior;
   if (!cerca) return 0.5;
   const c = rasgos(cerca).color;
   const dMin = Math.min(...paleta.favorecedores.map((f) => deltaEHex(c, f.hex)));
@@ -230,12 +234,20 @@ export function puntajeAnimo(o, animo, modoBajoneado = "ACOMPANAR") {
   }
 }
 
+/**
+ * Prendas que "se ven" para juzgar la formalidad: sin accesorios y sin la
+ * camiseta cuando va tapada por un buzo o una camisa.
+ */
+function visibles(o) {
+  return o.lista.filter((p) => rasgos(p).capa !== "ACCESORIO" && !(o.media && p === o.superior));
+}
+
 export function puntajeOcasion(o, ocasion) {
   if (!ocasion) return 0.5;
   const def = OCASIONES.find((x) => x.id === ocasion);
   if (!def) return 0.5;
   const [a, b] = def.rango;
-  const r = o.lista.filter((p) => rasgos(p).capa !== "ACCESORIO").map(rasgos);
+  const r = visibles(o).map(rasgos);
   return r.filter((x) => x.formalidad >= a && x.formalidad <= b).length / Math.max(1, r.length);
 }
 
@@ -261,9 +273,12 @@ export function ajustePorValoraciones(o, valoraciones = []) {
 
 export function reglasDuras(o, analisis, ocasion) {
   const r = o.lista.map(rasgos);
+  // Siempre con camiseta, y buzo/hoodie o chaqueta: uno de los dos, no ambos
+  if (!o.superior || !rasgos(o.superior).camiseta) return false;
+  if (o.media && o.exterior && rasgos(o.media).buzo) return false;
   if (analisis.lluvia && o.calzado && rasgos(o.calzado).abierto) return false;
   if (ocasion === "EVENTO_FORMAL") {
-    const minimo = Math.min(...r.filter((x) => x.capa !== "ACCESORIO").map((x) => x.formalidad));
+    const minimo = Math.min(...visibles(o).map((x) => rasgos(x).formalidad));
     if (minimo < 3) return false;
   }
   if (ocasion === "DEPORTE") {
@@ -284,7 +299,7 @@ function mejores(lista, n, puntaje) {
 }
 
 function armar(partes) {
-  const lista = [partes.pieza, partes.superior, partes.inferior, partes.exterior, partes.calzado, partes.accesorio].filter(Boolean);
+  const lista = [partes.superior, partes.media, partes.inferior, partes.exterior, partes.calzado, partes.accesorio].filter(Boolean);
   return { ...partes, lista };
 }
 
@@ -293,21 +308,23 @@ function armar(partes) {
  *   ("arma outfits en torno a esta prenda").
  */
 export function generarCandidatos(prendas, analisis, ocasion, fija = null) {
-  const activas = prendas.filter((p) => (p.estado || "ACTIVA") === "ACTIVA" && p.id !== fija?.id);
+  const activas = prendas.filter(
+    (p) => (p.estado || "ACTIVA") === "ACTIVA" && p.id !== fija?.id && enCatalogo(p),
+  );
   const porCapa = (capas) => activas.filter((p) => capas.includes(rasgos(p).capa));
   // Prendas olvidadas desempatan a su favor (sin azar: el resultado es estable)
   const ajuste = (p) =>
     -Math.abs(rasgos(p).abrigo - analisis.abrigoRequerido) -
     (p.vecesUsada || 0) * 0.001;
 
-  const capaFija = fija ? rasgos(fija).capa : null;
+  const rFija = fija ? rasgos(fija) : null;
   const k = fija ? 2 : 1; // con una prenda fija se exploran más compañeras
 
-  let superiores = mejores(porCapa(["BASE", "MEDIA"]), 9 * k, ajuste);
-  let inferiores = mejores(porCapa(["INFERIOR"]), 8 * k, ajuste);
-  let piezas = mejores(porCapa(["PIEZA_UNICA"]), 6 * k, ajuste);
-  let exteriores = [null, ...mejores(porCapa(["EXTERIOR"]), 5 * k, ajuste)];
-  const calzados = mejores(porCapa(["CALZADO"]), 5 * k, ajuste);
+  let camisetas = mejores(activas.filter((p) => rasgos(p).camiseta), 6 * k, ajuste);
+  let medias = [null, ...mejores(porCapa(["MEDIA"]), 4 * k, ajuste)];
+  let inferiores = mejores(porCapa(["INFERIOR"]), 6 * k, ajuste);
+  let exteriores = [null, ...mejores(porCapa(["EXTERIOR"]), 4 * k, ajuste)];
+  const calzados = mejores(porCapa(["CALZADO"]), 4 * k, ajuste);
   const accesorios = porCapa(["ACCESORIO"]);
   let zapatos = calzados.length ? calzados : [null];
 
@@ -317,37 +334,38 @@ export function generarCandidatos(prendas, analisis, ocasion, fija = null) {
     accesorios.find((a) => analisis.solFuerte && rasgos(a).sol) ||
     null;
 
-  if (capaFija === "BASE" || capaFija === "MEDIA") {
-    superiores = [fija];
-    piezas = [];
-  } else if (capaFija === "INFERIOR") {
+  if (rFija?.camiseta) {
+    camisetas = [fija];
+  } else if (rFija?.capa === "MEDIA") {
+    medias = [fija];
+    // Con buzo/hoodie no va chaqueta
+    if (rFija.buzo) exteriores = [null];
+  } else if (rFija?.capa === "INFERIOR") {
     inferiores = [fija];
-    piezas = [];
-  } else if (capaFija === "PIEZA_UNICA") {
-    piezas = [fija];
-    superiores = [];
-  } else if (capaFija === "EXTERIOR") {
+  } else if (rFija?.capa === "EXTERIOR") {
     exteriores = [fija];
-  } else if (capaFija === "CALZADO") {
+    medias = medias.filter((m) => !m || !rasgos(m).buzo);
+  } else if (rFija?.capa === "CALZADO") {
     zapatos = [fija];
-  } else if (capaFija === "ACCESORIO") {
+  } else if (rFija?.capa === "ACCESORIO") {
     accesorio = fija;
+  } else if (fija) {
+    // Prenda que no cabe en ningún puesto (p. ej. una blusa o algo retirado
+    // del catálogo): no hay outfit que la lleve.
+    return [];
   }
 
   const combos = [];
-  for (const superior of superiores) {
-    for (const inferior of inferiores) {
-      for (const exterior of exteriores) {
-        for (const calzado of zapatos) {
-          combos.push(armar({ superior, inferior, exterior, calzado, accesorio }));
+  for (const superior of camisetas) {
+    for (const media of medias) {
+      const conBuzo = !!media && rasgos(media).buzo;
+      for (const inferior of inferiores) {
+        for (const exterior of exteriores) {
+          if (conBuzo && exterior) continue;
+          for (const calzado of zapatos) {
+            combos.push(armar({ superior, media, inferior, exterior, calzado, accesorio }));
+          }
         }
-      }
-    }
-  }
-  for (const pieza of piezas) {
-    for (const exterior of exteriores) {
-      for (const calzado of zapatos) {
-        combos.push(armar({ pieza, exterior, calzado, accesorio }));
       }
     }
   }
@@ -515,12 +533,11 @@ export function outfitsConPrenda(prendas, ancla, contexto) {
 
 /** Qué le falta al armario para poder recomendar. */
 export function faltantes(prendas) {
-  const activas = prendas.filter((p) => (p.estado || "ACTIVA") === "ACTIVA");
+  const activas = prendas.filter((p) => (p.estado || "ACTIVA") === "ACTIVA" && enCatalogo(p));
   const hay = (capas) => activas.some((p) => capas.includes(rasgos(p).capa));
   const out = [];
-  const tieneVestido = hay(["PIEZA_UNICA"]);
-  if (!tieneVestido && !hay(["BASE", "MEDIA"])) out.push("una prenda superior");
-  if (!tieneVestido && !hay(["INFERIOR"])) out.push("un pantalón o falda");
+  if (!activas.some((p) => rasgos(p).camiseta)) out.push("una camiseta");
+  if (!hay(["INFERIOR"])) out.push("un pantalón");
   if (!hay(["CALZADO"])) out.push("calzado");
   return out;
 }
@@ -537,9 +554,9 @@ export function outfitDesdeIds(ids, prendas) {
     const p = prendas.find((x) => x.id === id);
     if (!p) return;
     const capa = rasgos(p).capa;
-    if (capa === "BASE" || capa === "MEDIA") partes.superior = p;
+    if (capa === "BASE") partes.superior = p;
+    else if (capa === "MEDIA") partes.media = p;
     else if (capa === "INFERIOR") partes.inferior = p;
-    else if (capa === "PIEZA_UNICA") partes.pieza = p;
     else if (capa === "EXTERIOR") partes.exterior = p;
     else if (capa === "CALZADO") partes.calzado = p;
     else if (capa === "ACCESORIO") partes.accesorio = p;

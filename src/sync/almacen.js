@@ -28,6 +28,7 @@ export const CLAVES_SINCRONIZADAS = new Set([
   "armario_valoraciones",
   "armario_ajustes",
   "bitacoras",
+  "notas",
   "comida",
   "personaje",
 ]);

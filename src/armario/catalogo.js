@@ -13,9 +13,10 @@ export const COLOR_MANIQUI = {
 
 /**
  * capa: la usa el motor para saber qué combina con qué.
- *  BASE / MEDIA → superior · INFERIOR · PIEZA_UNICA (vestido) · EXTERIOR ·
- *  CALZADO · ACCESORIO
- * forma: cómo se dibuja sobre el maniquí.
+ *  BASE (va pegada al cuerpo) · MEDIA (va encima de la camiseta) ·
+ *  INFERIOR · EXTERIOR · CALZADO · ACCESORIO
+ * camiseta: cuenta como "la camiseta" que TODO outfit lleva.
+ * buzo: buzo o hoodie; nunca se recomienda junto con una chaqueta.
  */
 export const TIPOS = {
   SUPERIOR: {
@@ -23,14 +24,15 @@ export const TIPOS = {
     plural: "Superiores",
     icono: "tshirt-crew-outline",
     subtipos: {
-      camiseta: { nombre: "Camiseta", capa: "BASE", abrigo: 1, formalidad: 1, manga: "corta" },
-      camisa: { nombre: "Camisa", capa: "BASE", abrigo: 2, formalidad: 3, manga: "larga", cuello: true },
+      camiseta: { nombre: "Camiseta", capa: "BASE", abrigo: 1, formalidad: 1, manga: "corta", camiseta: true },
+      polo: { nombre: "Polo", capa: "BASE", abrigo: 1, formalidad: 2, manga: "corta", cuello: true, camiseta: true },
+      top: { nombre: "Top / esqueleto", capa: "BASE", abrigo: 1, formalidad: 1, manga: "sin", camiseta: true },
+      deportiva: { nombre: "Camiseta deportiva", capa: "BASE", abrigo: 1, formalidad: 1, manga: "corta", deportiva: true, camiseta: true },
       blusa: { nombre: "Blusa", capa: "BASE", abrigo: 1, formalidad: 3, manga: "corta" },
-      polo: { nombre: "Polo", capa: "BASE", abrigo: 1, formalidad: 2, manga: "corta", cuello: true },
-      top: { nombre: "Top / esqueleto", capa: "BASE", abrigo: 1, formalidad: 1, manga: "sin" },
-      deportiva: { nombre: "Camiseta deportiva", capa: "BASE", abrigo: 1, formalidad: 1, manga: "corta", deportiva: true },
-      buzo: { nombre: "Buzo / suéter", capa: "MEDIA", abrigo: 3, formalidad: 2, manga: "larga", comoda: true },
-      hoodie: { nombre: "Hoodie", capa: "MEDIA", abrigo: 3, formalidad: 1, manga: "larga", comoda: true, capucha: true },
+      // Camisa abierta o cerrada, pero siempre con camiseta debajo
+      camisa: { nombre: "Camisa", capa: "MEDIA", abrigo: 2, formalidad: 3, manga: "larga", cuello: true },
+      buzo: { nombre: "Buzo / suéter", capa: "MEDIA", abrigo: 3, formalidad: 2, manga: "larga", comoda: true, buzo: true },
+      hoodie: { nombre: "Hoodie", capa: "MEDIA", abrigo: 3, formalidad: 1, manga: "larga", comoda: true, capucha: true, buzo: true },
     },
   },
   INFERIOR: {
@@ -43,26 +45,6 @@ export const TIPOS = {
       jogger: { nombre: "Jogger / sudadera", capa: "INFERIOR", abrigo: 2, formalidad: 1, largo: "largo", deportiva: true, comoda: true },
       short: { nombre: "Short", capa: "INFERIOR", abrigo: 1, formalidad: 1, largo: "corto" },
       leggins: { nombre: "Leggins", capa: "INFERIOR", abrigo: 2, formalidad: 1, largo: "largo", ajustado: true, deportiva: true, comoda: true },
-    },
-  },
-  FALDA: {
-    nombre: "Falda",
-    plural: "Faldas",
-    icono: "triangle-outline",
-    subtipos: {
-      corta: { nombre: "Falda corta", capa: "INFERIOR", abrigo: 1, formalidad: 2, largo: "corto" },
-      midi: { nombre: "Falda midi", capa: "INFERIOR", abrigo: 1, formalidad: 3, largo: "midi" },
-      larga: { nombre: "Falda larga", capa: "INFERIOR", abrigo: 2, formalidad: 3, largo: "largo" },
-    },
-  },
-  VESTIDO: {
-    nombre: "Vestido",
-    plural: "Vestidos",
-    icono: "human-female",
-    subtipos: {
-      corto: { nombre: "Vestido corto", capa: "PIEZA_UNICA", abrigo: 1, formalidad: 3, largo: "corto", manga: "sin" },
-      midi: { nombre: "Vestido midi", capa: "PIEZA_UNICA", abrigo: 2, formalidad: 4, largo: "midi", manga: "corta" },
-      largo: { nombre: "Vestido largo", capa: "PIEZA_UNICA", abrigo: 2, formalidad: 4, largo: "largo", manga: "sin" },
     },
   },
   EXTERIOR: {
@@ -88,7 +70,6 @@ export const TIPOS = {
       botas: { nombre: "Botas", capa: "CALZADO", abrigo: 4, formalidad: 3, impermeable: true },
       formales: { nombre: "Zapatos formales", capa: "CALZADO", abrigo: 2, formalidad: 5 },
       mocasines: { nombre: "Mocasines", capa: "CALZADO", abrigo: 2, formalidad: 4 },
-      tacones: { nombre: "Tacones", capa: "CALZADO", abrigo: 1, formalidad: 5 },
       sandalias: { nombre: "Sandalias", capa: "CALZADO", abrigo: 1, formalidad: 1, abierto: true },
     },
   },
@@ -111,12 +92,20 @@ export const TIPOS = {
 export const ORDEN_TIPOS = [
   "SUPERIOR",
   "INFERIOR",
-  "FALDA",
-  "VESTIDO",
   "EXTERIOR",
   "CALZADO",
   "ACCESORIO",
 ];
+
+/**
+ * ¿La prenda existe en el catálogo? Las de tipos o subtipos retirados
+ * (falda, vestido, tacones) quedan guardadas pero el motor las ignora.
+ */
+export function enCatalogo(prenda) {
+  const tipo = TIPOS[prenda?.tipo];
+  if (!tipo) return false;
+  return !prenda.subtipo || !!tipo.subtipos[prenda.subtipo];
+}
 
 export function infoSubtipo(prenda) {
   const tipo = TIPOS[prenda?.tipo];

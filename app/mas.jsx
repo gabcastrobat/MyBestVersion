@@ -71,6 +71,13 @@ const GRUPOS = [
         nuevo: true,
       },
       {
+        ruta: "/notas",
+        icono: "bulb-outline",
+        titulo: "Notas e ideas",
+        sub: "Lo suelto que no es diario: ideas, datos y cosas por retomar",
+        nuevo: true,
+      },
+      {
         ruta: "/plan",
         icono: "trophy-outline",
         titulo: "Mi plan",
