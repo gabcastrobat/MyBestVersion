@@ -350,7 +350,7 @@ export function generarCandidatos(prendas, analisis, ocasion, fija = null) {
   } else if (rFija?.capa === "ACCESORIO") {
     accesorio = fija;
   } else if (fija) {
-    // Prenda que no cabe en ningún puesto (p. ej. una blusa o algo retirado
+    // Prenda que no cabe en ningún puesto (p. ej. algo retirado
     // del catálogo): no hay outfit que la lleve.
     return [];
   }

@@ -80,7 +80,6 @@ const REGLAS_TIPO = [
   [/polo/, "SUPERIOR", "polo"],
   [/camiseta|t-shirt|tshirt|playera/, "SUPERIOR", "camiseta"],
   [/camisa|guayabera/, "SUPERIOR", "camisa"],
-  [/blusa/, "SUPERIOR", "blusa"],
   [/esqueleto|top|crop/, "SUPERIOR", "top"],
   [/jogger|sudadera/, "INFERIOR", "jogger"],
   [/legging|leggin|licra/, "INFERIOR", "leggins"],
@@ -174,7 +173,7 @@ export function necesidades(prendas, ajustes = {}, paleta = null, analisis = nul
   if (maxFormal < 3)
     out.push(
       fem
-        ? N("SUPERIOR", "blusa", "#F5F5F2", "blusa blanca mujer", "Todo tu armario es casual: una blusa te sirve para trabajo y salidas", 75)
+        ? N("SUPERIOR", "camisa", "#F5F5F2", "camisa blanca mujer", "Todo tu armario es casual: una camisa blanca te sirve para trabajo y salidas", 75)
         : N("SUPERIOR", "camisa", "#9CC3E6", "camisa oxford hombre", "Todo tu armario es casual: una camisa oxford te sube el nivel al instante", 75),
     );
   if (!ext.length)

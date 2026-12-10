@@ -144,16 +144,17 @@ prueba("En torno a una chaqueta no sale buzo, y en torno a un buzo no sale chaqu
   outfitsConPrenda(prendas, buzo, ctx).outfits.forEach((o) => assert.ok(!o.exterior));
 });
 
-prueba("Faldas, vestidos y tacones guardados no se recomiendan", () => {
+prueba("Faldas, vestidos, blusas y tacones guardados no se recomiendan", () => {
   const viejas = [
     { id: "f1", tipo: "FALDA", subtipo: "midi", colorPrincipal: "#3B5323", estado: "ACTIVA" },
     { id: "v1", tipo: "VESTIDO", subtipo: "midi", colorPrincipal: "#1B2A49", estado: "ACTIVA" },
     { id: "t1", tipo: "CALZADO", subtipo: "tacones", colorPrincipal: "#1C1C1C", estado: "ACTIVA" },
+    { id: "b1", tipo: "SUPERIOR", subtipo: "blusa", colorPrincipal: "#F48FB1", estado: "ACTIVA" },
   ];
   const clima = { tempAparenteMax: 18, tempAparenteMin: 12, probLluvia: 0, uvMax: 3 };
   const { outfits } = recomendar([...prendas, ...viejas], { clima, analisis: analizarClimaPuro(clima), ahora });
   assert.ok(outfits.length > 0);
-  outfits.forEach((o) => assert.ok(!o.lista.some((p) => ["f1", "v1", "t1"].includes(p.id))));
+  outfits.forEach((o) => assert.ok(!o.lista.some((p) => ["f1", "v1", "t1", "b1"].includes(p.id))));
 });
 
 prueba("Sin camiseta no hay outfit y se pide una", () => {

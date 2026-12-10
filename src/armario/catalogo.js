@@ -28,7 +28,6 @@ export const TIPOS = {
       polo: { nombre: "Polo", capa: "BASE", abrigo: 1, formalidad: 2, manga: "corta", cuello: true, camiseta: true },
       top: { nombre: "Top / esqueleto", capa: "BASE", abrigo: 1, formalidad: 1, manga: "sin", camiseta: true },
       deportiva: { nombre: "Camiseta deportiva", capa: "BASE", abrigo: 1, formalidad: 1, manga: "corta", deportiva: true, camiseta: true },
-      blusa: { nombre: "Blusa", capa: "BASE", abrigo: 1, formalidad: 3, manga: "corta" },
       // Camisa abierta o cerrada, pero siempre con camiseta debajo
       camisa: { nombre: "Camisa", capa: "MEDIA", abrigo: 2, formalidad: 3, manga: "larga", cuello: true },
       buzo: { nombre: "Buzo / suéter", capa: "MEDIA", abrigo: 3, formalidad: 2, manga: "larga", comoda: true, buzo: true },
@@ -99,7 +98,7 @@ export const ORDEN_TIPOS = [
 
 /**
  * ¿La prenda existe en el catálogo? Las de tipos o subtipos retirados
- * (falda, vestido, tacones) quedan guardadas pero el motor las ignora.
+ * (falda, vestido, blusa, tacones) quedan guardadas pero el motor las ignora.
  */
 export function enCatalogo(prenda) {
   const tipo = TIPOS[prenda?.tipo];
