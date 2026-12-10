@@ -80,10 +80,7 @@ const REGLAS_TIPO = [
   [/polo/, "SUPERIOR", "polo"],
   [/camiseta|t-shirt|tshirt|playera/, "SUPERIOR", "camiseta"],
   [/camisa|guayabera/, "SUPERIOR", "camisa"],
-  [/blusa/, "SUPERIOR", "blusa"],
   [/esqueleto|top|crop/, "SUPERIOR", "top"],
-  [/vestido/, "VESTIDO", "midi"],
-  [/falda/, "FALDA", "midi"],
   [/jogger|sudadera/, "INFERIOR", "jogger"],
   [/legging|leggin|licra/, "INFERIOR", "leggins"],
   [/short|bermuda/, "INFERIOR", "short"],
@@ -93,7 +90,6 @@ const REGLAS_TIPO = [
   [/bota|botin/, "CALZADO", "botas"],
   [/mocasin|loafer/, "CALZADO", "mocasines"],
   [/sandalia|chancla/, "CALZADO", "sandalias"],
-  [/tacon/, "CALZADO", "tacones"],
   [/zapato/, "CALZADO", "formales"],
   [/gorra|cachucha/, "ACCESORIO", "gorra"],
   [/sombrero/, "ACCESORIO", "sombrero"],
@@ -144,7 +140,8 @@ export function necesidades(prendas, ajustes = {}, paleta = null, analisis = nul
   const activas = prendas.filter((p) => (p.estado || "ACTIVA") !== "ARCHIVADA");
   const r = activas.map((p) => ({ p, ...rasgos(p) }));
   const de = (capas) => r.filter((x) => capas.includes(x.capa));
-  const sup = de(["BASE", "MEDIA"]);
+  // Todo outfit lleva camiseta: es lo primero que no puede faltar
+  const camisetas = r.filter((x) => x.camiseta);
   const inf = de(["INFERIOR"]);
   const ext = de(["EXTERIOR"]);
   const zap = de(["CALZADO"]);
@@ -159,12 +156,12 @@ export function necesidades(prendas, ajustes = {}, paleta = null, analisis = nul
   // 1. Lo que impide armar outfits
   if (!zap.length) out.push(N("CALZADO", "tenis", "#F5F5F2", `tenis blancos ${g}`, "No tienes calzado: unos tenis blancos van con todo", 100));
   if (!inf.length) out.push(N("INFERIOR", "jean", "#2F4A7A", `jean ${g}`, "Sin pantalón no hay outfit: un jean azul es la base", 99));
-  if (!sup.length) out.push(N("SUPERIOR", "camiseta", "#F5F5F2", `camiseta blanca ${g}`, "Te falta una prenda superior básica", 98));
+  if (!camisetas.length) out.push(N("SUPERIOR", "camiseta", "#F5F5F2", `camiseta blanca ${g}`, "Sin camiseta no hay outfit: una blanca va con todo", 98));
 
   // 2. Básicos que multiplican combinaciones
-  if (sup.length && !sup.some((x) => claro(x) && x.neutro))
+  if (camisetas.length && !camisetas.some((x) => claro(x) && x.neutro))
     out.push({ ...N("SUPERIOR", "camiseta", "#F5F5F2", `camiseta blanca ${g}`, "Una camiseta blanca combina con todo lo que ya tienes", 80), basico: true });
-  if (sup.length && !sup.some((x) => oscuro(x) && x.neutro))
+  if (camisetas.length && !camisetas.some((x) => oscuro(x) && x.neutro))
     out.push({ ...N("SUPERIOR", "camiseta", "#1C1C1C", `camiseta negra ${g}`, "Un básico oscuro da contraste a tus prendas claras", 70), basico: true });
   if (inf.length && !inf.some((x) => x.subtipo === "jean" || /jean/.test(x.p.subtipo || "")))
     out.push(N("INFERIOR", "jean", "#2F4A7A", `jean ${g}`, "El jean es el comodín que más outfits te abre", 78));
@@ -176,7 +173,7 @@ export function necesidades(prendas, ajustes = {}, paleta = null, analisis = nul
   if (maxFormal < 3)
     out.push(
       fem
-        ? N("SUPERIOR", "blusa", "#F5F5F2", "blusa blanca mujer", "Todo tu armario es casual: una blusa te sirve para trabajo y salidas", 75)
+        ? N("SUPERIOR", "camisa", "#F5F5F2", "camisa blanca mujer", "Todo tu armario es casual: una camisa blanca te sirve para trabajo y salidas", 75)
         : N("SUPERIOR", "camisa", "#9CC3E6", "camisa oxford hombre", "Todo tu armario es casual: una camisa oxford te sube el nivel al instante", 75),
     );
   if (!ext.length)

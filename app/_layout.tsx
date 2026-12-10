@@ -36,6 +36,7 @@ const OCULTAS = [
   { name: "midia", title: "Mi día", atras: true },
   { name: "listas", title: "Listas", atras: true },
   { name: "bitacoras", title: "Bitácoras", atras: true },
+  { name: "notas", title: "Notas e ideas", atras: true },
   { name: "comida", title: "Comida", atras: true },
   { name: "personaje", title: "Personaje", atras: true },
   { name: "plan", title: "Mi plan", atras: true },

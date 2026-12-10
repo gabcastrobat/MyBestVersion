@@ -18,7 +18,7 @@ const K_AJUSTES = "armario_ajustes";
 
 export const AJUSTES_INICIALES = {
   configurado: false,
-  silueta: "FEMENINA", // FEMENINA | MASCULINA (las prendas no tienen género)
+  silueta: "MASCULINA", // MASCULINA | MASCULINA (las prendas no tienen género)
   colorManiqui: "GRIS", // GRIS | BEIGE
   ciudad: null, // { nombre, region, lat, lon }
   paletaId: null,

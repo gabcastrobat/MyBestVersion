@@ -180,27 +180,6 @@ function Patron({ tipo, color, colorBase, w, h, s }) {
   return <>{items}</>;
 }
 
-/** Trapecio (falda, falda del vestido): angosto arriba, ancho abajo. */
-function Trapecio({ s, x, y, wArriba, extra, h, color }) {
-  return (
-    <View
-      style={{
-        position: "absolute",
-        left: (x - extra) * s,
-        top: y * s,
-        width: wArriba * s,
-        height: 0,
-        borderBottomWidth: h * s,
-        borderBottomColor: color,
-        borderLeftWidth: extra * s,
-        borderRightWidth: extra * s,
-        borderLeftColor: "transparent",
-        borderRightColor: "transparent",
-      }}
-    />
-  );
-}
-
 function rasgosPrenda(p) {
   if (!p) return null;
   const info = infoSubtipo(p);
@@ -239,9 +218,11 @@ export function Maniqui({ outfit, silueta = "FEMENINA", colorCuerpo = "GRIS", al
     }),
   );
 
-  const sup = rasgosPrenda(outfit?.superior);
+  // Lo que se ve arriba es la capa media (buzo, hoodie, camisa) si la hay;
+  // la camiseta de debajo solo asoma en el cuello.
+  const sup = rasgosPrenda(outfit?.media || outfit?.superior);
+  const debajo = outfit?.media ? rasgosPrenda(outfit?.superior) : null;
   const inf = rasgosPrenda(outfit?.inferior);
-  const pieza = rasgosPrenda(outfit?.pieza);
   const ext = rasgosPrenda(outfit?.exterior);
   const zap = rasgosPrenda(outfit?.calzado);
   const acc = rasgosPrenda(outfit?.accesorio);
@@ -263,12 +244,11 @@ export function Maniqui({ outfit, silueta = "FEMENINA", colorCuerpo = "GRIS", al
     if (r.manga === "corta") return 46;
     return 0;
   };
-  const superiorVisible = pieza || sup;
+  const superiorVisible = sup;
   const manga = mangaDe(superiorVisible);
   const mangaExt = ext ? largoBrazo - 12 : 0;
 
   const largoInferior = inf ? (inf.largo === "corto" ? 62 : inf.largo === "midi" ? 120 : largoPierna - 8) : 0;
-  const esFalda = outfit?.inferior?.tipo === "FALDA";
 
   function brazo(lado) {
     const izq = lado === "izq";
@@ -288,7 +268,7 @@ export function Maniqui({ outfit, silueta = "FEMENINA", colorCuerpo = "GRIS", al
         <Pieza s={s} x={0} y={0} w={S.brazo} h={largoBrazo} color={piel} r={S.brazo / 2} />
         {manga ? (
           <Pieza s={s} x={-2} y={-4} w={S.brazo + 4} h={manga + 4} color={superiorVisible.color} radios={[8, 8, 4, 4]} patron={superiorVisible.patron} color2={superiorVisible.color2} textura={superiorVisible.textura}>
-            {superiorVisible.capa === "MEDIA" ? (
+            {superiorVisible.buzo ? (
               <View style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: 7 * s, backgroundColor: ajustarLuz(superiorVisible.color, -10) }} />
             ) : null}
           </Pieza>
@@ -308,7 +288,7 @@ export function Maniqui({ outfit, silueta = "FEMENINA", colorCuerpo = "GRIS", al
   function pierna(lado) {
     const izq = lado === "izq";
     const x = izq ? piernaIzqX : piernaDerX;
-    const pantalonLargo = inf && !esFalda;
+    const pantalonLargo = !!inf;
     return (
       <View
         style={{
@@ -377,7 +357,7 @@ export function Maniqui({ outfit, silueta = "FEMENINA", colorCuerpo = "GRIS", al
   }
 
   const yTorso = 56;
-  const finSuperior = superiorVisible ? (superiorVisible.capa === "MEDIA" ? 186 : 180) : 0;
+  const finSuperior = superiorVisible ? (superiorVisible.buzo ? 186 : 180) : 0;
   const anchoTorsoSup = sup?.manga === "sin" ? S.hombros - 10 : S.hombros + 4;
   const esHoodie = !!sup?.capucha;
 
@@ -421,29 +401,11 @@ export function Maniqui({ outfit, silueta = "FEMENINA", colorCuerpo = "GRIS", al
           <View style={[styles.brilloCabeza, { width: 12 * s, height: 16 * s, borderRadius: 8 * s, left: 9 * s, top: 8 * s }]} />
         </Pieza>
 
-        {/* Inferior: cintura del pantalón o falda */}
-        {inf && !esFalda ? (
+        {/* Inferior: cintura del pantalón */}
+        {inf ? (
           <Pieza s={s} x={caderaX - 2} y={156} w={S.cadera + 4} h={50} color={inf.color} radios={[8, 8, 14, 14]} patron={inf.patron} color2={inf.color2}>
             <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: 5 * s, backgroundColor: ajustarLuz(inf.color, -14) }} />
           </Pieza>
-        ) : null}
-        {inf && esFalda ? (
-          <>
-            <Trapecio s={s} x={caderaX - 2} y={158} wArriba={S.cadera + 4} extra={inf.largo === "corto" ? 10 : inf.largo === "midi" ? 18 : 24} h={inf.largo === "corto" ? 82 : inf.largo === "midi" ? 140 : 214} color={inf.color} />
-            <Pieza s={s} x={caderaX - 2} y={156} w={S.cadera + 4} h={8} color={ajustarLuz(inf.color, -12)} r={3} sombra={false} />
-          </>
-        ) : null}
-
-        {/* Vestido */}
-        {pieza ? (
-          <>
-            <Trapecio s={s} x={caderaX - 2} y={166} wArriba={S.cadera + 4} extra={pieza.largo === "corto" ? 10 : pieza.largo === "midi" ? 18 : 24} h={pieza.largo === "corto" ? 84 : pieza.largo === "midi" ? 140 : 214} color={pieza.color} />
-            <Pieza s={s} x={hombroX - 2} y={yTorso - 2} w={S.hombros + 4} h={64} color={pieza.color} radios={[22, 22, 10, 10]} patron={pieza.patron} color2={pieza.color2} textura={pieza.textura}>
-              {pieza.grafico ? <Grafico s={s} prenda={pieza} ancho={Math.min(38, S.hombros * 0.48)} alto={30} top={18} /> : null}
-            </Pieza>
-            <Pieza s={s} x={Math.min(cinturaX, caderaX) - 4} y={110} w={Math.max(S.cintura, S.cadera) + 8} h={64} color={pieza.color} radios={[6, 6, 4, 4]} patron={pieza.patron} color2={pieza.color2} textura={pieza.textura} />
-            <Pieza s={s} x={cinturaX - 2} y={146} w={S.cintura + 4} h={6} color={ajustarLuz(pieza.color, -16)} r={3} sombra={false} />
-          </>
         ) : null}
 
         {/* Superior */}
@@ -485,7 +447,7 @@ export function Maniqui({ outfit, silueta = "FEMENINA", colorCuerpo = "GRIS", al
                   }}
                 />
               ) : null}
-              {sup.capa === "MEDIA" ? (
+              {sup.buzo ? (
                 <View style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: 7 * s, backgroundColor: ajustarLuz(sup.color, -12) }} />
               ) : null}
             </Pieza>
@@ -502,11 +464,16 @@ export function Maniqui({ outfit, silueta = "FEMENINA", colorCuerpo = "GRIS", al
               </>
             ) : sup.cuello ? (
               <>
+                {debajo ? <Pieza s={s} x={CX - 9} y={52} w={18} h={9} color={debajo.color} radios={[0, 0, 9, 9]} sombra={false} /> : null}
                 <Pieza s={s} x={CX - 11} y={50} w={10} h={12} color={ajustarLuz(sup.color, 12)} rot={-28} r={2} sombra={false} />
                 <Pieza s={s} x={CX + 1} y={50} w={10} h={12} color={ajustarLuz(sup.color, 12)} rot={28} r={2} sombra={false} />
               </>
             ) : (
-              <Pieza s={s} x={CX - 9} y={52} w={18} h={9} color={pielSombra} radios={[0, 0, 9, 9]} sombra={false} />
+              <>
+                <Pieza s={s} x={CX - 9} y={52} w={18} h={9} color={pielSombra} radios={[0, 0, 9, 9]} sombra={false} />
+                {/* Cuello de la camiseta asomando por debajo del buzo */}
+                {debajo ? <Pieza s={s} x={CX - 9} y={52} w={18} h={3} color={debajo.color} radios={[0, 0, 3, 3]} sombra={false} /> : null}
+              </>
             )}
           </>
         ) : null}

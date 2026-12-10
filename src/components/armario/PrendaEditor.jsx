@@ -12,7 +12,7 @@ import { Campo } from "../Campo";
 import { Maniqui, RECORTE_INICIAL, RecorteFoto } from "./Maniqui";
 import { BotonAccion, Chip, Escala, MiniPrenda, Muestra, vibrar } from "./ui";
 
-const ROL_MANIQUI = { SUPERIOR: "superior", INFERIOR: "inferior", FALDA: "inferior", VESTIDO: "pieza", EXTERIOR: "exterior", CALZADO: "calzado", ACCESORIO: "accesorio" };
+const ROL_MANIQUI = { SUPERIOR: "superior", INFERIOR: "inferior", EXTERIOR: "exterior", CALZADO: "calzado", ACCESORIO: "accesorio" };
 
 /** Mover / acercar el trozo de la foto que el maniquí usa como estampado. */
 function EncuadreEstampado({ form, set, ajustes }) {

@@ -113,6 +113,58 @@ prueba("Colorimetría influye en el puntaje", () => {
   assert.ok(outfits[0].razones.length > 0);
 });
 
+prueba("Todo outfit lleva camiseta y nunca buzo + chaqueta juntos", () => {
+  const climas = [
+    { tempAparenteMax: 9, tempAparenteMin: 3, probLluvia: 10, uvMax: 2 },
+    { tempAparenteMax: 15, tempAparenteMin: 8, probLluvia: 80, uvMax: 3 },
+    { tempAparenteMax: 18, tempAparenteMin: 12, probLluvia: 0, uvMax: 3 },
+    { tempAparenteMax: 30, tempAparenteMin: 24, probLluvia: 0, uvMax: 9 },
+  ];
+  for (const clima of climas) {
+    for (const ocasion of [null, "UNIVERSIDAD", "EVENTO_FORMAL", "DEPORTE"]) {
+      const { outfits } = recomendar(prendas, { clima, analisis: analizarClimaPuro(clima), ocasion, ahora });
+      outfits.forEach((o) => {
+        assert.ok(["camiseta", "polo", "top", "deportiva"].includes(o.superior?.subtipo), `sin camiseta: ${o.id}`);
+        const buzo = o.lista.some((p) => ["buzo", "hoodie"].includes(p.subtipo));
+        const chaqueta = o.lista.some((p) => p.tipo === "EXTERIOR");
+        assert.ok(!(buzo && chaqueta), `buzo + chaqueta: ${o.id}`);
+      });
+    }
+  }
+});
+
+prueba("En torno a una chaqueta no sale buzo, y en torno a un buzo no sale chaqueta", () => {
+  const clima = { tempAparenteMax: 12, tempAparenteMin: 6, probLluvia: 0, uvMax: 2 };
+  const ctx = { clima, analisis: analizarClimaPuro(clima), ahora };
+  const chaqueta = prendas.find((p) => p.tipo === "EXTERIOR");
+  const buzo = prendas.find((p) => p.subtipo === "buzo");
+  outfitsConPrenda(prendas, chaqueta, ctx).outfits.forEach((o) =>
+    assert.ok(!o.lista.some((p) => ["buzo", "hoodie"].includes(p.subtipo))),
+  );
+  outfitsConPrenda(prendas, buzo, ctx).outfits.forEach((o) => assert.ok(!o.exterior));
+});
+
+prueba("Faldas, vestidos, blusas y tacones guardados no se recomiendan", () => {
+  const viejas = [
+    { id: "f1", tipo: "FALDA", subtipo: "midi", colorPrincipal: "#3B5323", estado: "ACTIVA" },
+    { id: "v1", tipo: "VESTIDO", subtipo: "midi", colorPrincipal: "#1B2A49", estado: "ACTIVA" },
+    { id: "t1", tipo: "CALZADO", subtipo: "tacones", colorPrincipal: "#1C1C1C", estado: "ACTIVA" },
+    { id: "b1", tipo: "SUPERIOR", subtipo: "blusa", colorPrincipal: "#F48FB1", estado: "ACTIVA" },
+  ];
+  const clima = { tempAparenteMax: 18, tempAparenteMin: 12, probLluvia: 0, uvMax: 3 };
+  const { outfits } = recomendar([...prendas, ...viejas], { clima, analisis: analizarClimaPuro(clima), ahora });
+  assert.ok(outfits.length > 0);
+  outfits.forEach((o) => assert.ok(!o.lista.some((p) => ["f1", "v1", "t1", "b1"].includes(p.id))));
+});
+
+prueba("Sin camiseta no hay outfit y se pide una", () => {
+  const sinCamiseta = prendas.filter((p) => !["camiseta", "polo", "top", "deportiva"].includes(p.subtipo));
+  const clima = { tempAparenteMax: 18, tempAparenteMin: 12, probLluvia: 0, uvMax: 3 };
+  const r = recomendar(sinCamiseta, { clima, analisis: analizarClimaPuro(clima), ahora });
+  assert.equal(r.outfits.length, 0);
+  assert.ok(r.faltan.includes("una camiseta"));
+});
+
 prueba("Faltantes en armario vacío", () => {
   assert.equal(faltantes([]).length, 3);
 });
