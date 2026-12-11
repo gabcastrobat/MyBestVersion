@@ -192,7 +192,7 @@ export function GrillaHoras({ dias, eventosPorDia, hoyStr, onHueco, onEvento, on
 
 // Un evento: bloque de color con título y hora
 function Bloque({ ev, style, onPress, compacto = false, angosto = false }) {
-  const color = CALENDARIOS[ev.tipo]?.color ?? colors.accent;
+  const color = ev.color ?? CALENDARIOS[ev.tipo]?.color ?? colors.accent;
   const rango =
     ev.inicio === null
       ? "Todo el día"
@@ -209,7 +209,7 @@ function Bloque({ ev, style, onPress, compacto = false, angosto = false }) {
       ]}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${CALENDARIOS[ev.tipo]?.label ?? ""}: ${ev.titulo}, ${rango}${
+      accessibilityLabel={`${ev.calNombre ?? CALENDARIOS[ev.tipo]?.label ?? ""}: ${ev.titulo}, ${rango}${
         ev.hecho ? ", hecho" : ev.vencida ? ", vencida" : ""
       }`}
     >

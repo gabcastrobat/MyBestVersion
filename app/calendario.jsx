@@ -12,13 +12,15 @@ import {
   View,
 } from "react-native";
 import { Calendar, LocaleConfig } from "react-native-calendars";
-import { agenda, eventosDelDia } from "../src/calendario/eventos";
+import { agenda, eventosDelDia, minutosAHora } from "../src/calendario/eventos";
 import { CALENDARIOS } from "../src/calendario/estilo";
 import { Chips } from "../src/components/Chips";
 import { GrillaHoras } from "../src/components/calendario/GrillaHoras";
+import { HojaCalendarios } from "../src/components/calendario/HojaCalendarios";
 import { VistaAgenda } from "../src/components/calendario/VistaAgenda";
 import { colors } from "../src/constants/colors";
 import { useActividades } from "../src/hooks/useActividades";
+import { useCalendariosExternos } from "../src/hooks/useCalendariosExternos";
 import { useEventosCalendario } from "../src/hooks/useEventosCalendario";
 import { MapaCalor } from "../src/components/MapaCalor";
 import { useResumenCalendario } from "../src/hooks/useResumenCalendario";
@@ -110,10 +112,17 @@ export default function CalendarioScreen() {
   const hoyStr = hoy();
   const [vista, setVista] = useState("semana");
   const [seleccionada, setSeleccionada] = useState(hoyStr);
-  // "Mis calendarios": qué tipos se ven en Día / Semana / Agenda
-  const [visibles, setVisibles] = useState({ tarea: true, habito: true, midia: true });
+  // "Mis calendarios": cuáles se ocultan en Día / Semana / Agenda. Clave: el
+  // tipo ("tarea", "habito", "midia") o "ext:<id>" para uno de Google.
+  const [ocultos, setOcultos] = useState({});
   const [diasAgenda, setDiasAgenda] = useState(DIAS_AGENDA);
-  const datos = useEventosCalendario();
+  const [hojaGoogle, setHojaGoogle] = useState(false);
+  const datosPropios = useEventosCalendario();
+  const externos = useCalendariosExternos();
+  const datos = useMemo(
+    () => ({ ...datosPropios, externos: externos.porDia }),
+    [datosPropios, externos.porDia],
+  );
 
   // Recordar la última vista elegida (como Google)
   useEffect(() => {
@@ -135,17 +144,24 @@ export default function CalendarioScreen() {
   const semana = useMemo(() => diasDeLaSemana(aDate(seleccionada)), [seleccionada]);
   const diasVisibles = vista === "dia" ? [seleccionada] : semana;
 
-  const filtrar = (eventos) => eventos.filter((e) => visibles[e.tipo]);
+  const claveFiltro = (e) => (e.tipo === "externo" ? `ext:${e.calId}` : e.tipo);
+  const filtrar = (eventos) => eventos.filter((e) => !ocultos[claveFiltro(e)]);
+  const alternar = (clave) => setOcultos((o) => ({ ...o, [clave]: !o[clave] }));
+  // Chips de filtro: los de la app y luego cada calendario de Google
+  const filtros = [
+    ...Object.entries(CALENDARIOS).map(([tipo, cal]) => ({ clave: tipo, color: cal.color, label: cal.label })),
+    ...externos.calendarios.map((c) => ({ clave: `ext:${c.id}`, color: c.color, label: c.nombre, error: !!c.error })),
+  ];
 
   const eventosPorDia = useMemo(() => {
     const porDia = {};
     for (const f of diasVisibles) {
-      porDia[f] = eventosDelDia(datos, f, hoyStr).filter((e) => visibles[e.tipo]);
+      porDia[f] = filtrar(eventosDelDia(datos, f, hoyStr));
     }
     return porDia;
     // diasVisibles cambia de identidad en cada render; su contenido lo dan vista y seleccionada
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [datos, vista, seleccionada, visibles, hoyStr]);
+  }, [datos, vista, seleccionada, ocultos, hoyStr]);
 
   // Agenda: desde el día elegido (o desde hoy, si se eligió uno pasado)
   const desdeAgenda = seleccionada >= hoyStr ? seleccionada : hoyStr;
@@ -171,6 +187,23 @@ export default function CalendarioScreen() {
   }
 
   function abrirEvento(ev) {
+    if (ev.tipo === "externo") {
+      const cuando =
+        ev.inicio === null ? "Todo el día" : `${minutosAHora(ev.inicio)} – ${minutosAHora(ev.fin)}`;
+      Alert.alert(
+        ev.titulo,
+        [
+          `${mayuscula(aDate(ev.fecha).toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "long" }))} · ${cuando}`,
+          ev.lugar ? `📍 ${ev.lugar}` : null,
+          `🗓️ ${ev.calNombre}`,
+          "",
+          "Viene de Google Calendar: para cambiarlo, edítalo allá.",
+        ]
+          .filter((l) => l !== null)
+          .join("\n"),
+      );
+      return;
+    }
     if (ev.tipo === "tarea") router.push(`/tareas?editar=${ev.refId}`);
     else if (ev.tipo === "habito") router.push("/rutinas");
     else router.push("/midia");
@@ -218,29 +251,55 @@ export default function CalendarioScreen() {
         <Chips opciones={VISTAS} valor={vista} onCambiar={cambiarVista} color={colors.accent} />
         {vista !== "mes" && (
           <View style={st.filtros} accessibilityLabel="Calendarios visibles">
-            {Object.entries(CALENDARIOS).map(([tipo, cal]) => {
-              const activo = visibles[tipo];
+            {filtros.map((f) => {
+              const activo = !ocultos[f.clave];
               return (
                 <TouchableOpacity
-                  key={tipo}
-                  style={[st.filtro, activo && { borderColor: cal.color }]}
-                  onPress={() => setVisibles((v) => ({ ...v, [tipo]: !v[tipo] }))}
+                  key={f.clave}
+                  style={[st.filtro, activo && { borderColor: f.color }]}
+                  onPress={() => alternar(f.clave)}
+                  onLongPress={f.clave.startsWith("ext:") ? () => setHojaGoogle(true) : undefined}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: activo }}
+                  accessibilityLabel={f.label}
                 >
                   <View
                     style={[
                       st.filtroCaja,
-                      { borderColor: cal.color },
-                      activo && { backgroundColor: cal.color },
+                      { borderColor: f.color },
+                      activo && { backgroundColor: f.color },
                     ]}
                   >
                     {activo && <Ionicons name="checkmark" size={11} color={colors.onAccent} />}
                   </View>
-                  <Text style={[st.filtroTexto, activo && { color: colors.text }]}>{cal.label}</Text>
+                  <Text
+                    style={[st.filtroTexto, activo && { color: colors.text }]}
+                    numberOfLines={1}
+                  >
+                    {f.label}
+                  </Text>
+                  {f.error ? <Ionicons name="alert-circle" size={13} color={colors.warning} /> : null}
                 </TouchableOpacity>
               );
             })}
+            {/* Conectar / administrar Google Calendar */}
+            <TouchableOpacity
+              style={[st.filtro, st.filtroGoogle]}
+              onPress={() => setHojaGoogle(true)}
+              accessibilityRole="button"
+              accessibilityLabel={
+                externos.calendarios.length ? "Administrar Google Calendar" : "Conectar Google Calendar"
+              }
+            >
+              <Ionicons
+                name={externos.calendarios.length ? "settings-outline" : "add"}
+                size={14}
+                color={colors.textSecondary}
+              />
+              <Text style={st.filtroTexto}>
+                {externos.calendarios.length ? "Google" : "Google Calendar"}
+              </Text>
+            </TouchableOpacity>
           </View>
         )}
       </View>
@@ -276,6 +335,8 @@ export default function CalendarioScreen() {
       >
         <Ionicons name="add" size={30} color={colors.onAccent} />
       </TouchableOpacity>
+
+      <HojaCalendarios visible={hojaGoogle} onClose={() => setHojaGoogle(false)} externos={externos} />
     </View>
   );
 }
@@ -311,6 +372,7 @@ const st = StyleSheet.create({
     paddingHorizontal: 10,
     minHeight: 32,
   },
+  filtroGoogle: { borderStyle: "dashed", gap: 4 },
   filtroCaja: {
     width: 16,
     height: 16,
@@ -319,7 +381,7 @@ const st = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  filtroTexto: { color: colors.textMuted, fontSize: 12, fontWeight: "500" },
+  filtroTexto: { color: colors.textMuted, fontSize: 12, fontWeight: "500", maxWidth: 140 },
   fab: {
     position: "absolute",
     right: 20,
