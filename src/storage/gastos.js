@@ -15,6 +15,8 @@ export async function getGastos() {
 
 // Valida y deja solo los campos conocidos. `fecha` es ISO; si no llega se usa
 // ahora (así se puede registrar un gasto de ayer eligiendo el día).
+// `bolsilloId`: se pagó desde ese bolsillo (null = del disponible).
+// `fijoId`: lo registró solo un gasto fijo (ver billetera/fijos.js).
 function limpiar(gasto) {
   const descripcion = (gasto.descripcion ?? "").trim();
   const monto = Number(gasto.monto);
@@ -26,6 +28,8 @@ function limpiar(gasto) {
     monto,
     categoria: gasto.categoria || "Otro",
     fecha: gasto.fecha || new Date().toISOString(),
+    bolsilloId: typeof gasto.bolsilloId === "string" && gasto.bolsilloId ? gasto.bolsilloId : null,
+    ...(gasto.fijoId ? { fijoId: gasto.fijoId } : {}),
   };
 }
 
@@ -49,6 +53,28 @@ export const updateGasto = enSerie(async (id, cambios) => {
   );
   await AsyncStorage.setItem(KEY, JSON.stringify(actualizados));
   return actualizados;
+});
+
+/**
+ * Agrega gastos que ya traen su id (los de gastos fijos). Si ya existe uno
+ * con ese id no lo repite: así dos celulares no registran el mismo dos veces.
+ * Devuelve cuántos agregó.
+ */
+export const agregarGastosConId = enSerie(async (lista) => {
+  const gastos = await getGastos();
+  const ids = new Set(gastos.map((g) => g.id));
+  const nuevos = lista.filter((g) => g.id && !ids.has(g.id)).map((g) => ({ id: g.id, ...limpiar(g) }));
+  if (!nuevos.length) return 0;
+  await AsyncStorage.setItem(KEY, JSON.stringify([...gastos, ...nuevos]));
+  return nuevos.length;
+});
+
+/** Al borrar un bolsillo: sus gastos pasan a contar como del disponible. */
+export const desvincularBolsillo = enSerie(async (bolsilloId) => {
+  const gastos = await getGastos();
+  if (!gastos.some((g) => g.bolsilloId === bolsilloId)) return;
+  const actualizados = gastos.map((g) => (g.bolsilloId === bolsilloId ? { ...g, bolsilloId: null } : g));
+  await AsyncStorage.setItem(KEY, JSON.stringify(actualizados));
 });
 
 export const deleteGasto = enSerie(async (id) => {

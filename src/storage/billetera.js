@@ -7,18 +7,21 @@
 //   ingresos:    [{ id, descripcion, monto, categoria, fecha }],
 //   bolsillos:   [{ id, nombre, icono, color, meta, creado }],
 //   movimientos: [{ id, bolsilloId, tipo: "guardar" | "sacar", monto, fecha }],
+//   fijos:       [{ id, descripcion, monto, categoria, dia, bolsilloId, avisar, ultimoMes }],
 // }
 import AsyncStorage from "../sync/almacen";
 import { baseParaDisponible, errorMovimiento, saldoBolsillo, saldos } from "../billetera/calculo";
+import { idGastoFijo, pendientesFijo, ultimoMesAlCrear } from "../billetera/fijos";
 import { crearCola } from "../utils/cola";
-import { getGastos } from "./gastos";
+import { hoy } from "../utils/fechas";
+import { agregarGastosConId, desvincularBolsillo, getGastos } from "./gastos";
 
 const enSerie = crearCola();
 const KEY = "billetera";
 
 const nuevoId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-const VACIA = { base: 0, ingresos: [], bolsillos: [], movimientos: [] };
+const VACIA = { base: 0, ingresos: [], bolsillos: [], movimientos: [], fijos: [] };
 
 export async function getBilletera() {
   const data = await AsyncStorage.getItem(KEY);
@@ -28,6 +31,7 @@ export async function getBilletera() {
     ingresos: Array.isArray(b.ingresos) ? b.ingresos : [],
     bolsillos: Array.isArray(b.bolsillos) ? b.bolsillos : [],
     movimientos: Array.isArray(b.movimientos) ? b.movimientos : [],
+    fijos: Array.isArray(b.fijos) ? b.fijos : [],
   };
 }
 
@@ -104,11 +108,15 @@ export const editarBolsillo = enSerie(async (id, cambios) => {
   return guardar(b);
 });
 
-// Borra el bolsillo y su historial: la plata vuelve sola al disponible
+// Borra el bolsillo y su historial: lo que le quedaba vuelve solo al
+// disponible. Sus gastos se quedan, pero ahora cuentan como del disponible
+// (así la cuenta da exacta) y los fijos que salían de él pasan al disponible.
 export const eliminarBolsillo = enSerie(async (id) => {
   const b = await getBilletera();
   b.bolsillos = b.bolsillos.filter((x) => x.id !== id);
   b.movimientos = b.movimientos.filter((m) => m.bolsilloId !== id);
+  b.fijos = b.fijos.map((f) => (f.bolsilloId === id ? { ...f, bolsilloId: null } : f));
+  await desvincularBolsillo(id);
   return guardar(b);
 });
 
@@ -120,7 +128,7 @@ export const moverBolsillo = enSerie(async (bolsilloId, tipo, monto) => {
     tipo,
     monto,
     disponible: saldos(b, gastos).disponible,
-    saldo: saldoBolsillo(bolsilloId, b.movimientos),
+    saldo: saldoBolsillo(bolsilloId, b.movimientos, gastos),
   });
   if (error) throw new Error(error);
   b.movimientos.push({
@@ -142,4 +150,100 @@ export const ajustarDisponible = enSerie(async (objetivo) => {
   const [b, gastos] = await Promise.all([getBilletera(), getGastos()]);
   b.base = baseParaDisponible(b, gastos, valor);
   return guardar(b);
+});
+
+// ---------- Gastos fijos ----------
+
+function limpiarFijo(fijo) {
+  const descripcion = (fijo.descripcion ?? "").trim();
+  const monto = Number(fijo.monto);
+  const dia = Math.round(Number(fijo.dia));
+  if (!descripcion) throw new Error("Escribe qué pagas (ej: Arriendo)");
+  if (!Number.isFinite(monto) || monto <= 0) throw new Error("El monto debe ser mayor que 0");
+  if (!(dia >= 1 && dia <= 31)) throw new Error("Elige un día del 1 al 31");
+  return {
+    descripcion,
+    monto,
+    categoria: fijo.categoria || "Otro",
+    dia,
+    bolsilloId: typeof fijo.bolsilloId === "string" && fijo.bolsilloId ? fijo.bolsilloId : null,
+    avisar: fijo.avisar !== false,
+  };
+}
+
+/**
+ * Crea un gasto fijo. `yaPagado`: si el día de este mes ya pasó, ¿ya lo
+ * pagaste? (no → se registra con el próximo aplicarFijos).
+ */
+export const crearFijo = enSerie(async ({ yaPagado = true, ...fijo }) => {
+  const b = await getBilletera();
+  const limpio = limpiarFijo(fijo);
+  b.fijos.push({
+    id: nuevoId(),
+    ...limpio,
+    ultimoMes: ultimoMesAlCrear(limpio.dia, hoy(), yaPagado),
+  });
+  return guardar(b);
+});
+
+// Editar no toca `ultimoMes`: lo ya registrado se queda como estaba
+export const editarFijo = enSerie(async (id, cambios) => {
+  const b = await getBilletera();
+  b.fijos = b.fijos.map((f) => (f.id === id ? { ...f, ...limpiarFijo({ ...f, ...cambios }) } : f));
+  return guardar(b);
+});
+
+// Los gastos que ya registró se quedan
+export const eliminarFijo = enSerie(async (id) => {
+  const b = await getBilletera();
+  b.fijos = b.fijos.filter((f) => f.id !== id);
+  return guardar(b);
+});
+
+// Mediodía local del día "YYYY-MM-DD", en ISO
+function mediodia(fecha) {
+  const [a, m, d] = fecha.split("-").map(Number);
+  return new Date(a, m - 1, d, 12).toISOString();
+}
+
+/**
+ * Registra como gasto cada mes pendiente de cada fijo (el día ya llegó y no
+ * estaba registrado). Si el bolsillo no alcanza, sale del disponible.
+ * Seguro de llamar las veces que sea. Devuelve cuántos gastos agregó.
+ */
+export const aplicarFijos = enSerie(async (hoyStr = hoy()) => {
+  const b = await getBilletera();
+  if (!b.fijos.length) return 0;
+  const gastos = await getGastos();
+  const existentes = new Set(gastos.map((g) => g.id));
+  const vivos = new Set(b.bolsillos.map((x) => x.id));
+  const nuevos = [];
+  let cambio = false;
+
+  for (const f of b.fijos) {
+    const pendientes = pendientesFijo(f, hoyStr);
+    if (!pendientes.length) continue;
+    for (const p of pendientes) {
+      const id = idGastoFijo(f.id, p.mes);
+      if (existentes.has(id)) continue; // ya lo registró otro celular
+      let bolsilloId = vivos.has(f.bolsilloId) ? f.bolsilloId : null;
+      if (bolsilloId && saldoBolsillo(bolsilloId, b.movimientos, [...gastos, ...nuevos]) < f.monto)
+        bolsilloId = null;
+      nuevos.push({
+        id,
+        descripcion: f.descripcion,
+        monto: f.monto,
+        categoria: f.categoria,
+        fecha: mediodia(p.fecha),
+        bolsilloId,
+        fijoId: f.id,
+      });
+    }
+    f.ultimoMes = pendientes[pendientes.length - 1].mes;
+    cambio = true;
+  }
+
+  if (nuevos.length) await agregarGastosConId(nuevos);
+  if (cambio) await guardar(b);
+  return nuevos.length;
 });

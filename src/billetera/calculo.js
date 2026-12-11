@@ -2,8 +2,11 @@
 //
 // Modelo, parecido a una billetera digital con bolsillos:
 //
-//   disponible = base + Σ ingresos − Σ gastos − Σ plata en bolsillos
+//   disponible = base + Σ ingresos − Σ gastos del disponible − Σ plata en bolsillos
 //   total      = disponible + Σ plata en bolsillos
+//
+// Un gasto con `bolsilloId` se pagó desde ese bolsillo: baja el bolsillo, no
+// el disponible. Si el bolsillo ya no existe, cuenta como del disponible.
 //
 // - `base` es el ajuste del saldo: cuando dices "hoy tengo $X", base se
 //   mueve para que el disponible dé X. Así los gastos viejos que registraste
@@ -19,13 +22,14 @@ const num = (n) => {
 
 const sumar = (lista) => lista.reduce((s, x) => s + num(x.monto), 0);
 
-/** Saldo de un bolsillo a partir de los movimientos. */
-export function saldoBolsillo(bolsilloId, movimientos = []) {
+/** Saldo de un bolsillo: guardado − sacado − gastos pagados desde él. */
+export function saldoBolsillo(bolsilloId, movimientos = [], gastos = []) {
   let saldo = 0;
   for (const m of movimientos) {
     if (m.bolsilloId !== bolsilloId) continue;
     saldo += m.tipo === "sacar" ? -num(m.monto) : num(m.monto);
   }
+  for (const g of gastos) if (g.bolsilloId === bolsilloId) saldo -= num(g.monto);
   return redondear(saldo);
 }
 
@@ -41,10 +45,16 @@ export function saldos(billetera, gastos = []) {
   // Movimientos de bolsillos que ya no existen no cuentan (por si quedó
   // alguno huérfano tras sincronizar)
   const vivos = movimientos.filter((m) => ids.has(m.bolsilloId));
-  const enBolsillos = redondear(
-    vivos.reduce((s, m) => s + (m.tipo === "sacar" ? -num(m.monto) : num(m.monto)), 0),
+  const deBolsillo = gastos.filter((g) => ids.has(g.bolsilloId));
+  const delDisponible = gastos.filter((g) => !ids.has(g.bolsilloId));
+  // Lo que pasó del disponible a los bolsillos (guardado − sacado)
+  const guardadoNeto = vivos.reduce(
+    (s, m) => s + (m.tipo === "sacar" ? -num(m.monto) : num(m.monto)),
+    0,
   );
-  const disponible = redondear(num(base) + sumar(ingresos) - sumar(gastos) - enBolsillos);
+  // Lo que queda en los bolsillos tras pagar gastos desde ellos
+  const enBolsillos = redondear(guardadoNeto - sumar(deBolsillo));
+  const disponible = redondear(num(base) + sumar(ingresos) - sumar(delDisponible) - guardadoNeto);
   return { disponible, enBolsillos, total: redondear(disponible + enBolsillos) };
 }
 
@@ -57,7 +67,7 @@ export function baseParaDisponible(billetera, gastos, objetivo) {
 /**
  * ¿Se puede mover esta plata? Devuelve un mensaje de error o null.
  * - guardar: no más de lo disponible
- * - sacar:   no más de lo que tiene el bolsillo
+ * - sacar / pagar: no más de lo que tiene el bolsillo
  */
 export function errorMovimiento({ tipo, monto, disponible, saldo }) {
   const m = num(monto);
@@ -66,7 +76,7 @@ export function errorMovimiento({ tipo, monto, disponible, saldo }) {
     return disponible > 0
       ? `Solo tienes ${pesos(disponible)} disponibles`
       : "No tienes plata disponible. Registra un ingreso o ajusta tu saldo";
-  if (tipo === "sacar" && m > saldo + 0.001)
+  if ((tipo === "sacar" || tipo === "pagar") && m > saldo + 0.001)
     return `El bolsillo solo tiene ${pesos(saldo)}`;
   return null;
 }
@@ -113,7 +123,9 @@ export function ultimosMovimientos(billetera, gastos = [], limite = 8) {
       clave: `g-${g.id}`,
       tipo: "gasto",
       texto: g.descripcion,
-      detalle: g.categoria,
+      detalle: nombre.has(g.bolsilloId)
+        ? `${g.categoria} · de ${nombre.get(g.bolsilloId).nombre}`
+        : g.categoria,
       monto: -num(g.monto),
       fecha: g.fecha,
       registro: g,

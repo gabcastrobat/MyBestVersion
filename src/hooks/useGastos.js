@@ -1,3 +1,4 @@
+import { aplicarFijos } from "../storage/billetera";
 import {
   deleteGasto,
   getGastos,
@@ -8,6 +9,13 @@ import {
 } from "../storage/gastos";
 import { useCargaEnFoco } from "./useCargaEnFoco";
 
+// Antes de leer se registran los gastos fijos que ya tocaban (así Hoy y
+// Gastos los muestran aunque no hayas abierto "Mi plata")
+async function leerGastos() {
+  await aplicarFijos().catch((e) => console.log("Error aplicando gastos fijos:", e));
+  return getGastos();
+}
+
 export function useGastos() {
   const {
     datos: gastos,
@@ -15,7 +23,7 @@ export function useGastos() {
     cargando,
     error,
     reintentar,
-  } = useCargaEnFoco(getGastos, []);
+  } = useCargaEnFoco(leerGastos, []);
 
   async function agregar(gasto) {
     const nuevo = await saveGasto(gasto);

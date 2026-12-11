@@ -2,19 +2,22 @@ import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { flujo, pesos, saldoBolsillo, saldos, ultimosMovimientos } from "../../billetera/calculo";
+import { proximaFecha, totalMensual } from "../../billetera/fijos";
 import { colors } from "../../constants/colors";
 import { espacio, radio, tipo } from "../../constants/tema";
 import { useBilletera } from "../../hooks/useBilletera";
 import { useGastos } from "../../hooks/useGastos";
 import AsyncStorage from "../../sync/almacen";
-import { fechaLocal } from "../../utils/fechas";
+import { fechaLocal, hoy } from "../../utils/fechas";
 import { montoParaEditar, parseMonto } from "../../utils/montos";
 import { periodo } from "../../utils/periodos";
 import { BottomSheet } from "../BottomSheet";
 import { Boton } from "../Boton";
 import { Campo } from "../Campo";
 import { EstadoError } from "../EstadoError";
+import { detalleFijo, HojaFijo } from "./HojaFijo";
 import { BarraMeta, HojaBolsillo, HojaEditarBolsillo } from "./HojasBolsillo";
+import { categoriaConfig } from "./TabGastos";
 
 // Ocultar los saldos (el ojito): se queda en este teléfono, no viaja
 const KEY_OCULTO = "billetera_oculto";
@@ -36,10 +39,14 @@ export function TabPlata({ onNuevo }) {
     eliminarBolsillo,
     mover,
     ajustar,
+    crearFijo,
+    editarFijo,
+    eliminarFijo,
   } = useBilletera();
-  const { gastos } = useGastos();
+  const { gastos, reintentar: reintentarGastos } = useGastos();
   const [oculto, setOculto] = useState(false);
-  // Hoja abierta: null | { tipo: "bolsillo", id } | { tipo: "editar", id|null } | { tipo: "ajustar" }
+  // Hoja abierta: null | { tipo: "bolsillo", id } | { tipo: "editar", id|null }
+  //              | { tipo: "fijo", id|null } | { tipo: "ajustar" }
   const [hoja, setHoja] = useState(null);
   const [textoAjuste, setTextoAjuste] = useState("");
   const [errorAjuste, setErrorAjuste] = useState("");
@@ -65,6 +72,21 @@ export function TabPlata({ onNuevo }) {
     hoja?.tipo === "bolsillo" ? billetera.bolsillos.find((b) => b.id === hoja.id) : null;
   const bolsilloEditando =
     hoja?.tipo === "editar" && hoja.id ? billetera.bolsillos.find((b) => b.id === hoja.id) : null;
+  const fijoEditando =
+    hoja?.tipo === "fijo" && hoja.id ? billetera.fijos.find((f) => f.id === hoja.id) : null;
+  const bolsillosConSaldo = billetera.bolsillos.map((b) => ({
+    ...b,
+    saldo: saldoBolsillo(b.id, billetera.movimientos, gastos),
+  }));
+  const fijos = [...billetera.fijos].sort((a, b) => a.dia - b.dia);
+
+  async function guardarFijo(datos) {
+    if (fijoEditando) await editarFijo(fijoEditando.id, datos);
+    else await crearFijo(datos);
+    setHoja(null);
+    // Si se registró un gasto al crearlo, que el disponible lo muestre ya
+    reintentarGastos();
+  }
 
   function abrirAjuste() {
     setTextoAjuste(disponible > 0 ? montoParaEditar(disponible) : "");
@@ -172,7 +194,7 @@ export function TabPlata({ onNuevo }) {
         </View>
         <View style={styles.bolsillos}>
           {billetera.bolsillos.map((b) => {
-            const saldo = saldoBolsillo(b.id, billetera.movimientos);
+            const saldo = saldoBolsillo(b.id, billetera.movimientos, gastos);
             return (
               <TouchableOpacity
                 key={b.id}
@@ -206,6 +228,59 @@ export function TabPlata({ onNuevo }) {
             <Ionicons name="add-circle-outline" size={26} color={colors.textSecondary} />
             <Text style={styles.bolsilloNuevoTexto}>
               {billetera.bolsillos.length ? "Nuevo bolsillo" : "Crea un bolsillo para separar plata"}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Gastos fijos */}
+        <View style={styles.filaEntre}>
+          <Text style={styles.seccion}>Gastos fijos</Text>
+          {fijos.length ? (
+            <Text style={styles.seccionValor}>{ver(totalMensual(fijos))} al mes</Text>
+          ) : null}
+        </View>
+        <View style={styles.fijos}>
+          {fijos.map((f) => {
+            const cfg = categoriaConfig[f.categoria] || categoriaConfig.Otro;
+            const desde = billetera.bolsillos.find((b) => b.id === f.bolsilloId);
+            return (
+              <TouchableOpacity
+                key={f.id}
+                style={styles.mov}
+                onPress={() => setHoja({ tipo: "fijo", id: f.id })}
+                accessibilityRole="button"
+                accessibilityLabel={`Gasto fijo ${f.descripcion}. Editar`}
+              >
+                <View style={[styles.movIcono, { backgroundColor: cfg.color + "22" }]}>
+                  <Ionicons name={cfg.icon} size={18} color={cfg.color} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.movTexto} numberOfLines={1}>
+                    {f.descripcion}
+                    {desde ? <Text style={styles.movDetalle}>{`  de ${desde.nombre}`}</Text> : null}
+                  </Text>
+                  <Text style={styles.movDetalle} numberOfLines={1}>
+                    {oculto
+                      ? `Cada mes el ${f.dia}`
+                      : detalleFijo(f, proximaFecha(f, hoy()))}
+                  </Text>
+                </View>
+                {f.avisar ? (
+                  <Ionicons name="notifications-outline" size={16} color={colors.textMuted} />
+                ) : null}
+              </TouchableOpacity>
+            );
+          })}
+          <TouchableOpacity
+            style={[styles.mov, styles.fijoNuevo]}
+            onPress={() => setHoja({ tipo: "fijo", id: null })}
+            accessibilityRole="button"
+          >
+            <Ionicons name="repeat" size={20} color={colors.textSecondary} />
+            <Text style={styles.bolsilloNuevoTexto}>
+              {fijos.length
+                ? "Nuevo gasto fijo"
+                : "Arriendo, Netflix, plan del celular… se registran solos cada mes"}
             </Text>
           </TouchableOpacity>
         </View>
@@ -289,9 +364,10 @@ export function TabPlata({ onNuevo }) {
 
       <HojaBolsillo
         bolsillo={bolsilloAbierto}
-        saldo={bolsilloAbierto ? saldoBolsillo(bolsilloAbierto.id, billetera.movimientos) : 0}
+        saldo={bolsilloAbierto ? saldoBolsillo(bolsilloAbierto.id, billetera.movimientos, gastos) : 0}
         disponible={disponible}
         movimientos={billetera.movimientos}
+        gastos={gastos}
         oculto={oculto}
         onMover={mover}
         onEditar={(id) => setHoja({ tipo: "editar", id })}
@@ -307,6 +383,18 @@ export function TabPlata({ onNuevo }) {
         bolsillo={bolsilloEditando}
         onGuardar={guardarBolsillo}
         onClose={() => setHoja(bolsilloEditando ? { tipo: "bolsillo", id: bolsilloEditando.id } : null)}
+      />
+
+      <HojaFijo
+        visible={hoja?.tipo === "fijo"}
+        fijo={fijoEditando}
+        bolsillos={bolsillosConSaldo}
+        onGuardar={guardarFijo}
+        onEliminar={async (id) => {
+          await eliminarFijo(id);
+          setHoja(null);
+        }}
+        onClose={() => setHoja(null)}
       />
 
       <BottomSheet
@@ -407,6 +495,14 @@ const styles = StyleSheet.create({
   },
   bolsilloNuevoTexto: { ...tipo.pie, color: colors.textSecondary, textAlign: "center" },
 
+  fijos: { marginBottom: espacio.xl },
+  fijoNuevo: {
+    backgroundColor: "transparent",
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: colors.input,
+    justifyContent: "center",
+  },
   mesCard: {
     flexDirection: "row",
     backgroundColor: colors.card,
