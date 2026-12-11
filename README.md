@@ -194,9 +194,10 @@ limpia cada día y las de días pasados se quedan en Google.
    conectar saldrá "Google no verificó esta app" → *Avanzada* → *Ir a
    MyBestVersion* (normal en una app personal sin verificar).
 4. Variables en EAS (entorno production):
-   `eas env:create --environment production --name GOOGLE_OAUTH_CLIENT_SECRET --value "…" --visibility secret`,
+   `eas env:create --environment production --name GOOGLE_OAUTH_CLIENT_SECRET --value "…" --visibility sensitive`,
    lo mismo para `GOOGLE_OAUTH_CLIENT_ID` (o deja que use `GOOGLE_CLIENT_IDS`)
-   y `GOOGLE_TOKENS_KEY`.
+   y `GOOGLE_TOKENS_KEY`. Ojo: **sensitive, no secret**: EAS Hosting no
+   sube las variables `secret` al servidor y las rutas `/api` no las verían.
 5. `npm run db:migrar`, `npm run api:deploy` y `npm run app:update -- "…"`.
 
 ### Mi día y Listas
