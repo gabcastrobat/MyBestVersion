@@ -11,6 +11,15 @@ import {
   saldos,
   ultimosMovimientos,
 } from "../src/billetera/calculo.js";
+import {
+  fechaDelMes,
+  idGastoFijo,
+  pendientesFijo,
+  proximaFecha,
+  sumarMes,
+  totalMensual,
+  ultimoMesAlCrear,
+} from "../src/billetera/fijos.js";
 
 let ok = 0;
 function prueba(nombre, fn) {
@@ -128,6 +137,102 @@ prueba("últimos movimientos mezclados, del más nuevo al más viejo", () => {
 prueba("pesos: sin decimales y con signo", () => {
   assert.equal(pesos(1500000), "$1.500.000");
   assert.equal(pesos(-23000), "-$23.000");
+});
+
+// ---------- Pagar desde un bolsillo ----------
+
+prueba("gasto desde un bolsillo baja el bolsillo, no el disponible", () => {
+  const conPago = [...gastos, { id: "g3", descripcion: "Tiquete", monto: 200000, bolsilloId: "b1", fecha: "2026-12-11T15:00:00.000Z" }];
+  assert.equal(saldoBolsillo("b1", billetera.movimientos, conPago), 50000);
+  assert.deepEqual(saldos(billetera, conPago), {
+    disponible: 627000, // igual que sin el pago
+    enBolsillos: 650000, // 850.000 − 200.000
+    total: 1277000,
+  });
+});
+
+prueba("borrar un bolsillo con gastos devuelve solo lo que le quedaba", () => {
+  const conPago = [...gastos, { id: "g3", monto: 200000, bolsilloId: "b1" }];
+  const antes = saldos(billetera, conPago);
+  // Lo que hace eliminarBolsillo: quita bolsillo y movimientos, desvincula gastos
+  const sinViaje = {
+    ...billetera,
+    bolsillos: billetera.bolsillos.filter((b) => b.id !== "b1"),
+    movimientos: billetera.movimientos.filter((m) => m.bolsilloId !== "b1"),
+  };
+  const desvinculados = conPago.map((g) => (g.bolsilloId === "b1" ? { ...g, bolsilloId: null } : g));
+  const despues = saldos(sinViaje, desvinculados);
+  assert.equal(despues.disponible - antes.disponible, 50000); // lo que quedaba en Viaje
+  assert.equal(despues.total, antes.total);
+});
+
+prueba("gasto de un bolsillo que ya no existe cuenta como del disponible", () => {
+  const huerfano = [...gastos, { id: "g4", monto: 1000, bolsilloId: "borrado" }];
+  assert.equal(saldos(billetera, huerfano).disponible, 626000);
+});
+
+prueba("pagar desde bolsillo: no más de lo que tiene", () => {
+  assert.match(errorMovimiento({ tipo: "pagar", monto: 60000, disponible: 0, saldo: 50000 }), /solo tiene \$50.000/);
+  assert.equal(errorMovimiento({ tipo: "pagar", monto: 50000, disponible: 0, saldo: 50000 }), null);
+});
+
+prueba("últimos movimientos dicen de qué bolsillo salió el gasto", () => {
+  const conPago = [{ id: "g3", descripcion: "Tiquete", monto: 1, categoria: "Ocio", bolsilloId: "b1", fecha: "2027-01-01T00:00:00.000Z" }];
+  assert.equal(ultimosMovimientos(billetera, conPago, 1)[0].detalle, "Ocio · de Viaje");
+});
+
+// ---------- Gastos fijos ----------
+
+prueba("día 31 en febrero y en meses de 30 cae en el último día", () => {
+  assert.equal(fechaDelMes(31, "2027-02"), "2027-02-28");
+  assert.equal(fechaDelMes(31, "2028-02"), "2028-02-29");
+  assert.equal(fechaDelMes(31, "2026-11"), "2026-11-30");
+  assert.equal(fechaDelMes(5, "2026-12"), "2026-12-05");
+});
+
+prueba("sumarMes cruza de año", () => {
+  assert.equal(sumarMes("2026-12", 1), "2027-01");
+  assert.equal(sumarMes("2027-01", -1), "2026-12");
+});
+
+prueba("pendientes: se pone al día de varios meses y no registra lo que no ha llegado", () => {
+  const fijo = { id: "f1", dia: 5, ultimoMes: "2026-09" };
+  assert.deepEqual(pendientesFijo(fijo, "2026-12-11"), [
+    { mes: "2026-10", fecha: "2026-10-05" },
+    { mes: "2026-11", fecha: "2026-11-05" },
+    { mes: "2026-12", fecha: "2026-12-05" },
+  ]);
+  assert.deepEqual(pendientesFijo({ ...fijo, dia: 20 }, "2026-12-11").map((p) => p.mes), ["2026-10", "2026-11"]);
+  assert.deepEqual(pendientesFijo({ ...fijo, ultimoMes: "2026-12" }, "2026-12-11"), []);
+});
+
+prueba("pendientes: máximo 12 meses hacia atrás", () => {
+  const lista = pendientesFijo({ id: "f1", dia: 1, ultimoMes: "2020-01" }, "2026-12-11");
+  assert.equal(lista.length, 12);
+  assert.equal(lista[0].mes, "2026-01");
+});
+
+prueba("al crear: si el día ya pasó, depende de si ya lo pagaste", () => {
+  assert.equal(ultimoMesAlCrear(5, "2026-12-11", true), "2026-12");
+  assert.equal(ultimoMesAlCrear(5, "2026-12-11", false), "2026-11");
+  // Día que no ha llegado: este mes queda pendiente pase lo que pase
+  assert.equal(ultimoMesAlCrear(20, "2026-12-11", true), "2026-11");
+  // Creado sin pagar: el próximo aplicar lo registra hoy
+  assert.deepEqual(pendientesFijo({ dia: 5, ultimoMes: "2026-11" }, "2026-12-11").map((p) => p.fecha), ["2026-12-05"]);
+});
+
+prueba("próxima fecha de pago", () => {
+  assert.equal(proximaFecha({ dia: 5, ultimoMes: "2026-12" }, "2026-12-11"), "2027-01-05");
+  assert.equal(proximaFecha({ dia: 20, ultimoMes: "2026-11" }, "2026-12-11"), "2026-12-20");
+  assert.equal(proximaFecha({ dia: 31, ultimoMes: "2027-01" }, "2027-01-31"), "2027-02-28");
+});
+
+prueba("id del gasto fijo es el mismo en todos los celulares", () => {
+  assert.equal(idGastoFijo("f1", "2026-12"), "fijo-f1-2026-12");
+});
+
+prueba("total mensual de fijos", () => {
+  assert.equal(totalMensual([{ monto: 900000 }, { monto: 45000 }]), 945000);
 });
 
 console.log(`\n${ok} pruebas OK`);

@@ -13,6 +13,8 @@ import { refrescarRacha, vigilarRacha } from "../src/racha/refrescar";
 import { pedirPermisos } from "../src/storage/notificaciones";
 import { reprogramarAlarmas } from "../src/storage/programadorAlarmas";
 import { reprogramarRecordatorioBitacora } from "../src/storage/recordatorioBitacora";
+import { aplicarFijos } from "../src/storage/billetera";
+import { reprogramarRecordatoriosFijos } from "../src/storage/recordatoriosFijos";
 import { reprogramarOrganizar } from "../src/storage/recordatoriosOrganizar";
 import { SesionProvider, useSesion, useVersionDatos } from "../src/sync/sesion";
 
@@ -104,6 +106,10 @@ function AppPrincipal() {
     // Racha: el aviso de "racha en peligro" y los widgets dicen tu racha
     // real (también si sumaste hoy en otro celular)
     refrescarRacha();
+    // Gastos fijos: registra los que ya tocaban y apunta el aviso al próximo pago
+    aplicarFijos()
+      .catch((e) => console.log("Error aplicando gastos fijos:", e))
+      .finally(() => reprogramarRecordatoriosFijos());
   }, [versionDatos]);
 
   // Cada hábito o tarea que marcas rehace los avisos de racha y redibuja

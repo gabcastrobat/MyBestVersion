@@ -19,7 +19,7 @@
     "test:billetera": "node scripts/probar-billetera.mjs",
     "db:migrar": "node --env-file=.env.local scripts/migrar.mjs",
     "api:deploy": "expo export --platform web && eas deploy --prod --environment production",
-    "app:update": "eas update --channel preview --platform android --environment preview"
+    "app:update": "node scripts/publicar-ota.mjs"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",

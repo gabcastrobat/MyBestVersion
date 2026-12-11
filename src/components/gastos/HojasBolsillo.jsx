@@ -52,6 +52,7 @@ export function HojaBolsillo({
   saldo,
   disponible,
   movimientos,
+  gastos = [],
   oculto,
   onMover,
   onEditar,
@@ -94,8 +95,15 @@ export function HojaBolsillo({
     ]);
   }
 
-  const historial = movimientos
-    .filter((m) => m.bolsilloId === bolsillo.id)
+  // Lo que entró, salió y se pagó desde este bolsillo
+  const historial = [
+    ...movimientos
+      .filter((m) => m.bolsilloId === bolsillo.id)
+      .map((m) => ({ ...m, texto: m.tipo === "sacar" ? "Sacaste" : "Guardaste" })),
+    ...gastos
+      .filter((g) => g.bolsilloId === bolsillo.id)
+      .map((g) => ({ id: `g-${g.id}`, tipo: "gasto", monto: g.monto, fecha: g.fecha, texto: g.descripcion })),
+  ]
     .sort((a, b) => b.fecha.localeCompare(a.fecha))
     .slice(0, 10);
   const faltan = bolsillo.meta ? bolsillo.meta - saldo : 0;
@@ -193,16 +201,18 @@ export function HojaBolsillo({
             {historial.map((m) => (
               <View key={m.id} style={styles.mov}>
                 <Ionicons
-                  name={m.tipo === "sacar" ? "arrow-up" : "arrow-down"}
+                  name={m.tipo === "guardar" ? "arrow-down" : m.tipo === "gasto" ? "cart-outline" : "arrow-up"}
                   size={16}
-                  color={m.tipo === "sacar" ? colors.warning : colors.success}
+                  color={
+                    m.tipo === "guardar" ? colors.success : m.tipo === "gasto" ? colors.danger : colors.warning
+                  }
                 />
-                <Text style={styles.movTexto}>
-                  {m.tipo === "sacar" ? "Sacaste" : "Guardaste"} ·{" "}
+                <Text style={styles.movTexto} numberOfLines={1}>
+                  {m.texto} ·{" "}
                   {new Date(m.fecha).toLocaleDateString("es-CO", { day: "numeric", month: "short" })}
                 </Text>
                 <Text style={styles.movMonto}>
-                  {m.tipo === "sacar" ? "−" : "+"}
+                  {m.tipo === "guardar" ? "+" : "−"}
                   {ver(m.monto)}
                 </Text>
               </View>

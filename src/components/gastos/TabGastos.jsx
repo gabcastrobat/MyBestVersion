@@ -11,6 +11,8 @@ import {
 } from "react-native";
 import { colors } from "../../constants/colors.js";
 import { espacio, radio } from "../../constants/tema";
+import { errorMovimiento, saldoBolsillo } from "../../billetera/calculo";
+import { useBilletera } from "../../hooks/useBilletera";
 import { useGastos, usePresupuesto } from "../../hooks/useGastos";
 import { fechaLocal, hoy } from "../../utils/fechas";
 import { montoParaEditar, parseMonto } from "../../utils/montos";
@@ -23,6 +25,7 @@ import { GastosPorCategoria } from "../GastosPorCategoria";
 import { BarrasMeses } from "./BarrasMeses";
 import { PresupuestoMes } from "./PresupuestoMes";
 import { SelectorDia } from "./SelectorDia";
+import { SelectorOrigen } from "./SelectorOrigen";
 
 export const categoriaConfig = {
   Comida: { icon: "fast-food-outline", color: "#ff6b6b" },
@@ -41,6 +44,7 @@ const categorias = Object.keys(categoriaConfig);
 export function TabGastos({ pedirNuevo = 0 }) {
   const { gastos, error: errorCarga, reintentar, agregar, editar, eliminar } =
     useGastos();
+  const { billetera } = useBilletera();
   const { presupuesto, guardar: guardarPresupuesto } = usePresupuesto();
   const [vista, setVista] = useState("Día");
   // Hoja del presupuesto: null = cerrada; si no, el texto del campo
@@ -54,6 +58,7 @@ export function TabGastos({ pedirNuevo = 0 }) {
   const [descripcion, setDescripcion] = useState("");
   const [monto, setMonto] = useState("");
   const [categoria, setCategoria] = useState("Comida");
+  const [bolsilloId, setBolsilloId] = useState(null); // null = del disponible
   const [fecha, setFecha] = useState(hoy()); // día del gasto, "YYYY-MM-DD"
   const [error, setError] = useState("");
 
@@ -70,6 +75,7 @@ export function TabGastos({ pedirNuevo = 0 }) {
     setDescripcion("");
     setMonto("");
     setCategoria("Comida");
+    setBolsilloId(null);
     // Si estás mirando un día pasado, el gasto nuevo va a ese día
     setFecha(vista === "Día" ? periodo("Día", desplazamiento).desde : hoy());
     setError("");
@@ -87,6 +93,7 @@ export function TabGastos({ pedirNuevo = 0 }) {
     setDescripcion(g.descripcion);
     setMonto(montoParaEditar(g.monto));
     setCategoria(categoriaConfig[g.categoria] ? g.categoria : "Otro");
+    setBolsilloId(bolsilloPorId.has(g.bolsilloId) ? g.bolsilloId : null);
     setFecha(fechaLocal(new Date(g.fecha)));
     setError("");
     setHojaVisible(true);
@@ -94,14 +101,30 @@ export function TabGastos({ pedirNuevo = 0 }) {
 
   const fechaIso = () => isoParaDia(fecha, editando?.fecha);
 
+  // Bolsillos con lo que tienen; al editar, sin contar este mismo gasto
+  const bolsilloPorId = new Map(billetera.bolsillos.map((b) => [b.id, b]));
+  const otrosGastos = editando ? gastos.filter((g) => g.id !== editando.id) : gastos;
+  const bolsillosConSaldo = billetera.bolsillos.map((b) => ({
+    ...b,
+    saldo: saldoBolsillo(b.id, billetera.movimientos, otrosGastos),
+  }));
+
   async function guardar() {
     if (!descripcion.trim()) return setError("Escribe en qué gastaste");
     if (!montoValido) return setError("Escribe un monto mayor que 0 (ej: 15000 o 15.000)");
+    if (bolsilloId) {
+      const b = bolsillosConSaldo.find((x) => x.id === bolsilloId);
+      const err = b
+        ? errorMovimiento({ tipo: "pagar", monto: montoNumero, disponible: 0, saldo: b.saldo })
+        : null;
+      if (err) return setError(`${err}. Elige otro o paga desde el disponible`);
+    }
     const datos = {
       descripcion: descripcion.trim(),
       monto: montoNumero,
       categoria,
       fecha: fechaIso(),
+      bolsilloId,
     };
     try {
       if (editando) await editar(editando.id, datos);
@@ -297,7 +320,14 @@ export function TabGastos({ pedirNuevo = 0 }) {
               <View style={styles.cardInfo}>
                 <Text style={styles.cardDesc}>{item.descripcion}</Text>
                 <Text style={styles.cardMeta}>
+                  {item.fijoId ? (
+                    <Ionicons name="repeat" size={12} color={colors.textSecondary} />
+                  ) : null}
+                  {item.fijoId ? " " : ""}
                   {item.categoria} · {formatFecha(item.fecha, vista)}
+                  {bolsilloPorId.has(item.bolsilloId)
+                    ? ` · de ${bolsilloPorId.get(item.bolsilloId).nombre}`
+                    : ""}
                 </Text>
               </View>
               <Text style={styles.cardMonto}>
@@ -342,6 +372,14 @@ export function TabGastos({ pedirNuevo = 0 }) {
           />
 
           <SelectorDia fecha={fecha} onCambiar={setFecha} />
+          <SelectorOrigen
+            valor={bolsilloId}
+            onCambiar={(id) => {
+              setBolsilloId(id);
+              if (error) setError("");
+            }}
+            bolsillos={bolsillosConSaldo}
+          />
 
           <Text style={styles.label}>Categoría</Text>
           <View style={styles.categoriasGrid}>

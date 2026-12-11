@@ -8,6 +8,7 @@ import {
 } from "../storage/recordatoriosHabitos";
 import { cancelarOrganizar } from "../storage/recordatoriosOrganizar";
 import { limpiarRacha } from "../racha/refrescar";
+import { cancelarRecordatoriosFijos } from "../storage/recordatoriosFijos";
 import almacen from "./almacen";
 import { escucharCambiosExternos } from "./cambiosExternos";
 import { llamar } from "./api";
@@ -209,6 +210,7 @@ export function SesionProvider({ children }) {
         await reprogramarAlarmas().catch(() => {});
         await cancelarRecordatoriosHabitos().catch(() => {});
         await cancelarOrganizar().catch(() => {});
+        await cancelarRecordatoriosFijos().catch(() => {});
         await limpiarRacha();
         setVersionDatos((v) => v + 1);
       },
@@ -231,6 +233,7 @@ export function SesionProvider({ children }) {
         await reprogramarAlarmas().catch(() => {});
         await cancelarRecordatoriosHabitos().catch(() => {});
         await cancelarOrganizar().catch(() => {});
+        await cancelarRecordatoriosFijos().catch(() => {});
         await limpiarRacha();
         setVersionDatos((v) => v + 1);
       },

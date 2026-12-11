@@ -125,6 +125,15 @@ src/billetera/calculo.js  →  src/storage/billetera.js  →  useBilletera  → 
 - El saldo de cada bolsillo no se guarda: sale de sus movimientos (`guardar`
   suma, `sacar` resta). Borrar un bolsillo devuelve su plata al disponible.
   No se puede meter más de lo disponible ni sacar más de lo que tiene.
+- **Pagar desde un bolsillo**: el gasto lleva `bolsilloId`; baja ese bolsillo y
+  no el disponible. Al borrar el bolsillo sus gastos pasan al disponible, así
+  que vuelve exactamente lo que le quedaba.
+- **Gastos fijos** (`billetera.fijos`, lógica en `src/billetera/fijos.js`):
+  cada mes, el día elegido (31 → último día en meses cortos), se registra solo
+  como gasto con id `fijo-<id>-<YYYY-MM>` (el mismo en todos los celulares, no
+  se duplica). Se pone al día hasta 12 meses atrás al abrir la app o Gastos.
+  Aviso el día antes a las 9:00 a. m. (`fijo:<id>`,
+  `src/storage/recordatoriosFijos.js`); se cancelan al cerrar sesión.
 - El ojito (ocultar saldos) se guarda solo en el teléfono (`billetera_oculto`).
 - `/gastos?tab=Gastos` abre directo esa pestaña (lo usa el widget de Hoy).
 
@@ -293,6 +302,19 @@ Configurar Google (una vez, en [Google Cloud → Credenciales](https://console.c
 
 El botón no aparece en Expo Go, en web ni si falta `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`.
 Para iOS haría falta además un client ID iOS y `iosUrlScheme` en el plugin de `app.json`.
+
+### Mandar cambios sin APK nuevo (EAS Update)
+
+```bash
+npm run app:update -- "Qué cambió"
+```
+
+`scripts/publicar-ota.mjs` busca la huella (runtime version) del último APK
+`preview`, publica con ella y deja `app.json` como estaba. Hace falta porque la
+huella por fingerprint también cambia con los `scripts` de `package.json`,
+`.gitignore` o `eas.json`, y entonces la actualización no le llegaría al APK.
+Solo para cambios de JavaScript: una librería nativa, un permiso o un ícono
+necesitan APK nuevo. Si no encuentra la huella, no publica nada.
 
 - `preview` → `.apk` instalable directo (`android.buildType: "apk"`)
 - `production` → `.aab` para Play Store
