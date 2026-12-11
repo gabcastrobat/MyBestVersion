@@ -256,7 +256,7 @@ export default function HoyScreen() {
           color={colors.success}
           valor={`$${gastoHoy.toLocaleString("es-CO")}`}
           etiqueta="gastado"
-          onPress={() => router.push("/gastos")}
+          onPress={() => router.push("/gastos?tab=Gastos")}
         />
       </View>
 

@@ -12,6 +12,7 @@ export const CLAVES_SINCRONIZADAS = new Set([
   "perfil",
   "gastos",
   "gastos_presupuesto",
+  "billetera",
   "enfoque_sesiones",
   "resumenes_semana",
   "alarmas",

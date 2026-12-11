@@ -16,7 +16,7 @@ dispositivo con AsyncStorage.
 | Listas   | Listas de compras y de cosas para llevar: plantillas (mercado, gym, universidad, viaje), varios ítems con comas, desmarcar todo para reutilizarla y recordatorio único con fecha y hora (desde Más o Hoy) |
 | Tareas   | Tareas con prioridad: tocar para completar, mantener para editar, deslizar para borrar; abajo, lo completado los últimos días |
 | Calendario | Hábitos, tareas, entrenos, enfoque, bitácoras, comidas y gastos de cada día, y el año en cuadritos (mapa de calor con días activos y mejor racha) |
-| Gastos   | Por día / semana / mes con navegación a periodos anteriores, gráfico por categoría, presupuesto mensual (cuánto queda por día) y barras de los últimos 6 meses; tocar un gasto para editarlo y registrar gastos de días pasados |
+| Gastos   | Tres pestañas. **Mi plata**: saldo disponible (con ojito para ocultarlo), total con bolsillos, accesos rápidos, bolsillos con meta opcional, cómo va el mes y últimos movimientos. **Gastos**: por día / semana / mes, gráfico por categoría, presupuesto mensual y barras de 6 meses. **Ingresos**: sueldo, ventas, regalos... por periodo |
 | Enfoque  | Pomodoro: bloques de 15–60 min con descansos, ligados a una tarea si quieres; aviso al terminar y XP (desde Más) |
 | Perfil   | Nombre, teléfono y foto; cuenta: sincronizar, cambiar contraseña, bloqueo con huella, exportar tus datos (JSON), cerrar sesión y borrar la cuenta |
 | Mi plan  | Victorias rápidas, resumen de la semana con IA y revisión semanal (acceso desde Más) |
@@ -108,6 +108,25 @@ Frecuencia: `diasProgramados` (ej. `[1, 3, 5]` = lun, mié, vie; `null` = todos
 los días) o `metaSemanal` (N veces por semana, cualquier día). Con días fijos
 el recordatorio se programa solo esos días y la racha salta los días libres;
 con meta semanal la racha se cuenta en semanas cumplidas.
+
+### Plata: ingresos y bolsillos
+
+```
+src/billetera/calculo.js  →  src/storage/billetera.js  →  useBilletera  →  components/gastos/Tab*.jsx
+ (JS puro, se prueba con        (clave "billetera",          (app/gastos.jsx arma las pestañas)
+  npm run test:billetera)        se sincroniza)
+```
+
+- Los gastos siguen en `gastos`; ingresos, bolsillos y sus movimientos van en
+  `billetera` (`{ base, ingresos, bolsillos, movimientos }`).
+- **Disponible** = `base` + ingresos − gastos − plata en bolsillos. "Ajustar
+  saldo" mueve `base` para que el disponible dé lo que tienes hoy (así los
+  gastos viejos sin ingresos no te dejan en negativo).
+- El saldo de cada bolsillo no se guarda: sale de sus movimientos (`guardar`
+  suma, `sacar` resta). Borrar un bolsillo devuelve su plata al disponible.
+  No se puede meter más de lo disponible ni sacar más de lo que tiene.
+- El ojito (ocultar saldos) se guarda solo en el teléfono (`billetera_oculto`).
+- `/gastos?tab=Gastos` abre directo esa pestaña (lo usa el widget de Hoy).
 
 ### Mi día y Listas
 
