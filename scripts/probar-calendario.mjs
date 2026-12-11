@@ -112,6 +112,28 @@ prueba("agenda: un día por fecha, desde la que se pide", () => {
   assert.equal(dias[0].eventos.length, 5);
 });
 
+prueba("Google Calendar: los eventos externos entran con su color y calendario", () => {
+  const externos = {
+    [HOY]: [
+      { uid: "u1", titulo: "Clase", lugar: "Aula 604", inicio: 13 * 60, fin: 16 * 60, calId: "g1", color: "#4F8EF7", calNombre: "Clases" },
+      { uid: "u2", titulo: "Festivo", lugar: null, inicio: null, fin: null, calId: "g1", color: "#4F8EF7", calNombre: "Clases" },
+    ],
+  };
+  const evs = eventosDelDia({ ...datos, externos }, HOY, HOY);
+  const clase = evs.find((e) => e.titulo === "Clase");
+  assert.equal(clase.tipo, "externo");
+  assert.equal(clase.color, "#4F8EF7");
+  assert.equal(clase.calNombre, "Clases");
+  assert.equal(clase.lugar, "Aula 604");
+  assert.equal(clase.hecho, false);
+  // Los de todo el día van arriba, con los demás
+  assert.equal(evs.findIndex((e) => e.titulo === "Festivo") < evs.findIndex((e) => e.titulo === "Clase"), true);
+  // Ids distintos aunque el mismo evento se repita otro día
+  assert.notEqual(clase.id, eventosDelDia({ externos: { [MANANA]: externos[HOY] } }, MANANA, HOY)[1].id);
+  // Sin externos, nada cambia
+  assert.equal(eventosDelDia({ ...datos, externos: {} }, HOY, HOY).length, eventosDelDia(datos, HOY, HOY).length);
+});
+
 prueba("minutos → hora", () => {
   assert.equal(minutosAHora(0), "12:00 AM");
   assert.equal(minutosAHora(90), "1:30 AM");

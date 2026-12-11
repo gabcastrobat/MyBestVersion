@@ -8,6 +8,7 @@ import {
   leerPendientes,
   limpiarPendientes,
   marcarPendientes,
+  PREFIJOS_LOCALES_DE_CUENTA,
 } from "./almacen";
 import { llamar } from "./api";
 
@@ -206,9 +207,11 @@ export async function subirTodo() {
 
 /** Borra del dispositivo los datos de la cuenta (siguen en la nube). */
 export async function borrarDatosLocales() {
+  const todas = await AsyncStorage.getAllKeys();
   await AsyncStorage.multiRemove([
     ...(await clavesSincronizadasLocales()),
     ...CLAVES_LOCALES_DE_CUENTA,
+    ...todas.filter((k) => PREFIJOS_LOCALES_DE_CUENTA.some((p) => k.startsWith(p))),
     K_CURSOR,
     K_USUARIO,
   ]);

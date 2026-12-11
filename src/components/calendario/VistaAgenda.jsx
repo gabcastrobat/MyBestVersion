@@ -69,11 +69,12 @@ export function VistaAgenda({ dias, hoyStr, onEvento, onDia, onMas }) {
 
             <View style={styles.eventos}>
               {item.eventos.map((ev) => {
-                const cal = CALENDARIOS[ev.tipo];
+                const color = ev.color ?? CALENDARIOS[ev.tipo]?.color ?? colors.accent;
+                const label = ev.calNombre ?? CALENDARIOS[ev.tipo]?.label ?? "";
                 return (
                   <TouchableOpacity
                     key={ev.id}
-                    style={[styles.evento, { backgroundColor: cal.color }, ev.hecho && styles.hecho]}
+                    style={[styles.evento, { backgroundColor: color }, ev.hecho && styles.hecho]}
                     onPress={() => onEvento(ev)}
                     accessibilityRole="button"
                   >
@@ -89,7 +90,8 @@ export function VistaAgenda({ dias, hoyStr, onEvento, onDia, onMas }) {
                         ? "Todo el día"
                         : `${minutosAHora(ev.inicio)} – ${minutosAHora(ev.fin)}`}
                       {" · "}
-                      {cal.label}
+                      {label}
+                      {ev.lugar ? ` · ${ev.lugar}` : ""}
                       {ev.vencida ? " · vencida" : ""}
                       {ev.avisar ? " · 🔔" : ""}
                     </Text>

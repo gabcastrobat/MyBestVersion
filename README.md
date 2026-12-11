@@ -15,7 +15,7 @@ dispositivo con AsyncStorage.
 | Mi día   | El guion del día con cosas cortas (tender la cama, desayunar...): rutina de todos los días + lo de solo hoy/mañana, agrupado por mañana/tarde/noche, con aviso opcional a la hora; ideas rápidas y una rutina base para arrancar (desde Más o Hoy) |
 | Listas   | Listas de compras y de cosas para llevar: plantillas (mercado, gym, universidad, viaje), varios ítems con comas, desmarcar todo para reutilizarla y recordatorio único con fecha y hora (desde Más o Hoy) |
 | Tareas   | Tareas con prioridad: tocar para completar, mantener para editar, deslizar para borrar; abajo, lo completado los últimos días |
-| Calendario | Hábitos, tareas, entrenos, enfoque, bitácoras, comidas y gastos de cada día, y el año en cuadritos (mapa de calor con días activos y mejor racha) |
+| Calendario | Día / Semana / Agenda por horas con tareas, hábitos, Mi día y tus calendarios de **Google Calendar** (solo lectura); Mes con entrenos, enfoque, bitácoras, comidas y gastos, y el año en cuadritos (mapa de calor con días activos y mejor racha) |
 | Gastos   | Tres pestañas. **Mi plata**: saldo disponible (con ojito para ocultarlo), total con bolsillos, accesos rápidos, bolsillos con meta opcional, cómo va el mes y últimos movimientos. **Gastos**: por día / semana / mes, gráfico por categoría, presupuesto mensual y barras de 6 meses. **Ingresos**: sueldo, ventas, regalos... por periodo |
 | Enfoque  | Pomodoro: bloques de 15–60 min con descansos, ligados a una tarea si quieres; aviso al terminar y XP (desde Más) |
 | Perfil   | Nombre, teléfono y foto; cuenta: sincronizar, cambiar contraseña, bloqueo con huella, exportar tus datos (JSON), cerrar sesión y borrar la cuenta |
@@ -136,6 +136,28 @@ src/billetera/calculo.js  →  src/storage/billetera.js  →  useBilletera  → 
   `src/storage/recordatoriosFijos.js`); se cancelan al cerrar sesión.
 - El ojito (ocultar saldos) se guarda solo en el teléfono (`billetera_oculto`).
 - `/gastos?tab=Gastos` abre directo esa pestaña (lo usa el widget de Hoy).
+
+### Google Calendar (solo lectura)
+
+Calendario → chip **Google Calendar** → pegar la «Dirección secreta en formato
+iCal» del calendario (calendar.google.com en un computador → Configuración →
+tu calendario → Integrar el calendario). Sirve cualquier link `.ics`
+(Outlook, el horario de la universidad...).
+
+- Lector en JS puro: `src/calendario/ics.js` (eventos con hora y de todo el
+  día, zonas horarias, RRULE diaria/semanal/mensual/anual con COUNT, UNTIL,
+  INTERVAL, BYDAY y BYMONTHDAY, EXDATE, RECURRENCE-ID y cancelados).
+  Pruebas: `npm run test:ics`.
+- `src/storage/calendariosExternos.js`: el link y los eventos ya leídos se
+  guardan **solo en el teléfono** (`cal_externos`, `cal_externo:<id>`), no
+  se sincronizan y se borran al cerrar sesión (`CLAVES_LOCALES_DE_CUENTA` y
+  `PREFIJOS_LOCALES_DE_CUENTA` en `src/sync/almacen.js`).
+- Se vuelve a descargar al abrir el calendario si pasaron más de 15 min; sin
+  internet se ven los últimos eventos guardados.
+- En la web no funciona: Google no permite leer ese link desde un navegador
+  (CORS). En el celular sí.
+- Para escribir en Google (crear/editar eventos) hace falta `expo-calendar`,
+  que es nativo: queda para el próximo APK.
 
 ### Mi día y Listas
 

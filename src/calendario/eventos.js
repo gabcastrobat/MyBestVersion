@@ -5,14 +5,16 @@
 //
 // Un evento:
 // {
-//   id: "tarea:<id>" | "habito:<id>" | "midia:<id>",
-//   tipo: "tarea" | "habito" | "midia",
+//   id: "tarea:<id>" | "habito:<id>" | "midia:<id>" | "ext:<cal>:<uid>:<fecha>:<inicio>",
+//   tipo: "tarea" | "habito" | "midia" | "externo",
 //   titulo, fecha: "YYYY-MM-DD",
 //   inicio: minutos desde medianoche | null  (null = "todo el día": va arriba)
 //   fin:    minutos desde medianoche | null
 //   hecho: boolean, vencida: boolean,
 //   prioridad?: "Alta" | "Media" | "Baja"   (solo tareas)
 //   refId: id original (para abrirlo)
+//   // Solo los de Google Calendar (tipo "externo"), que traen su propio color:
+//   color?, calId?, calNombre?, lugar?
 // }
 
 import { tocaElDia } from "../juego/reglas.js";
@@ -105,15 +107,36 @@ function eventosMiDia(miDia, fecha, hoyStr) {
     });
 }
 
+// Calendarios de afuera (Google): ya vienen agrupados por día desde
+// calendario/ics.js → { "YYYY-MM-DD": [{ uid, titulo, lugar, inicio, fin, calId, color, calNombre }] }
+function eventosExternos(externos, fecha) {
+  return (externos?.[fecha] ?? []).map((e) => ({
+    id: `ext:${e.calId}:${e.uid}:${fecha}:${e.inicio ?? "dia"}`,
+    tipo: "externo",
+    titulo: e.titulo,
+    fecha,
+    inicio: e.inicio,
+    fin: e.fin,
+    hecho: false,
+    vencida: false,
+    refId: e.uid,
+    calId: e.calId,
+    color: e.color,
+    calNombre: e.calNombre,
+    lugar: e.lugar ?? null,
+  }));
+}
+
 /**
  * Todos los eventos de `fecha`: primero los de todo el día, después por hora.
- * @param {{ tareas?: object[], plan?: object, miDia?: object }} datos
+ * @param {{ tareas?: object[], plan?: object, miDia?: object, externos?: object }} datos
  */
 export function eventosDelDia(datos, fecha, hoyStr) {
   const eventos = [
     ...eventosTareas(datos.tareas ?? [], fecha, hoyStr),
     ...eventosHabitos(datos.plan, fecha, hoyStr),
     ...eventosMiDia(datos.miDia, fecha, hoyStr),
+    ...eventosExternos(datos.externos, fecha),
   ];
   return eventos.sort((a, b) => (a.inicio ?? -1) - (b.inicio ?? -1));
 }

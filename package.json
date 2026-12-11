@@ -17,6 +17,7 @@
     "test:widgets": "node scripts/probar-widgets.cjs",
     "test:auth": "node scripts/probar-auth.mjs",
     "test:billetera": "node scripts/probar-billetera.mjs",
+    "test:ics": "node scripts/probar-ics.mjs",
     "db:migrar": "node --env-file=.env.local scripts/migrar.mjs",
     "api:deploy": "expo export --platform web && eas deploy --prod --environment production",
     "app:update": "node scripts/publicar-ota.mjs"
