@@ -74,6 +74,25 @@ function fechaLarga(fecha) {
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
+const rangoDe = (ev) =>
+  ev.inicio === null ? "Todo el día" : `${minutosAHora(ev.inicio)} – ${minutosAHora(ev.fin)}`;
+
+// Un evento de Google Calendar: solo se ve (se edita en Google)
+function detalleExterno(ev) {
+  Alert.alert(
+    ev.titulo,
+    [
+      `${mayuscula(aDate(ev.fecha).toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "long" }))} · ${rangoDe(ev)}`,
+      ev.lugar ? `📍 ${ev.lugar}` : null,
+      `🗓️ ${ev.calNombre}`,
+      "",
+      "Viene de Google Calendar: para cambiarlo, edítalo allá.",
+    ]
+      .filter((l) => l !== null)
+      .join("\n"),
+  );
+}
+
 // ─── Pantalla: Día · Semana · Mes · Agenda, como Google Calendar ──────────
 
 const VISTAS = [
@@ -188,20 +207,7 @@ export default function CalendarioScreen() {
 
   function abrirEvento(ev) {
     if (ev.tipo === "externo") {
-      const cuando =
-        ev.inicio === null ? "Todo el día" : `${minutosAHora(ev.inicio)} – ${minutosAHora(ev.fin)}`;
-      Alert.alert(
-        ev.titulo,
-        [
-          `${mayuscula(aDate(ev.fecha).toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "long" }))} · ${cuando}`,
-          ev.lugar ? `📍 ${ev.lugar}` : null,
-          `🗓️ ${ev.calNombre}`,
-          "",
-          "Viene de Google Calendar: para cambiarlo, edítalo allá.",
-        ]
-          .filter((l) => l !== null)
-          .join("\n"),
-      );
+      detalleExterno(ev);
       return;
     }
     if (ev.tipo === "tarea") router.push(`/tareas?editar=${ev.refId}`);
@@ -305,7 +311,13 @@ export default function CalendarioScreen() {
       </View>
 
       {vista === "mes" ? (
-        <VistaMes seleccionada={seleccionada} setSeleccionada={setSeleccionada} onVerDia={verDia} />
+        <VistaMes
+          seleccionada={seleccionada}
+          setSeleccionada={setSeleccionada}
+          onVerDia={verDia}
+          externos={externos}
+          ocultos={ocultos}
+        />
       ) : vista === "agenda" ? (
         <VistaAgenda
           dias={diasDeAgenda}
@@ -402,7 +414,7 @@ const st = StyleSheet.create({
 
 // ─── Vista Mes: el calendario mensual con puntos, el detalle del día y el
 // mapa de calor del año (lo que antes era toda la pantalla) ────────────────
-function VistaMes({ seleccionada, setSeleccionada, onVerDia }) {
+function VistaMes({ seleccionada, setSeleccionada, onVerDia, externos, ocultos }) {
   const router = useRouter();
   // Mes que se está viendo ("YYYY-MM-DD", siempre día 01)
   const [mesVisible, setMesVisible] = useState(seleccionada.slice(0, 8) + "01");
@@ -423,17 +435,32 @@ function VistaMes({ seleccionada, setSeleccionada, onVerDia }) {
   const extra = dias[seleccionada] ?? { bitacoras: [], kcal: 0, comidas: 0, gasto: 0 };
   const porHacer = programadas[seleccionada] ?? [];
   const { actividades } = useActividades(seleccionada);
+  // Google Calendar: los calendarios visibles (los mismos chips de Día/Semana)
+  const calsGoogle = externos.calendarios.filter((c) => !ocultos[`ext:${c.id}`]);
+  const idsGoogle = new Set(calsGoogle.map((c) => c.id));
+  const deGoogle = eventosDelDia({ externos: externos.porDia }, seleccionada, hoy()).filter((e) =>
+    idsGoogle.has(e.calId),
+  );
 
   // Convertimos el resumen al formato que pide la librería:
   // { "2026-11-06": { dots: [...], selected: true } }
   const marcados = {};
-  const fechasConAlgo = new Set([...Object.keys(resumen), ...Object.keys(programadas)]);
+  const fechasConAlgo = new Set([
+    ...Object.keys(resumen),
+    ...Object.keys(programadas),
+    ...(calsGoogle.length ? Object.keys(externos.porDia) : []),
+  ]);
   for (const fecha of fechasConAlgo) {
     const conteo = { ...resumen[fecha], programada: programadas[fecha]?.length ?? 0 };
+    // Un punto por calendario de Google con algo ese día
+    const conGoogle = new Set((externos.porDia[fecha] ?? []).map((e) => e.calId));
     marcados[fecha] = {
-      dots: Object.keys(TIPOS)
-        .filter((tipo) => conteo[tipo])
-        .map((tipo) => ({ key: tipo, color: TIPOS[tipo].color })),
+      dots: [
+        ...Object.keys(TIPOS)
+          .filter((tipo) => conteo[tipo])
+          .map((tipo) => ({ key: tipo, color: TIPOS[tipo].color })),
+        ...calsGoogle.filter((c) => conGoogle.has(c.id)).map((c) => ({ key: `ext:${c.id}`, color: c.color })),
+      ],
     };
   }
   marcados[seleccionada] = {
@@ -465,9 +492,11 @@ function VistaMes({ seleccionada, setSeleccionada, onVerDia }) {
       plural(extra.bitacoras.length, "bitácora", "bitácoras"),
     porHacer.length &&
       plural(porHacer.length, "tarea por hacer", "tareas por hacer"),
+    deGoogle.length && plural(deGoogle.length, "evento de Google", "eventos de Google"),
   ].filter(Boolean);
   const diaVacio =
     actividades.length === 0 &&
+    deGoogle.length === 0 &&
     porHacer.length === 0 &&
     extra.bitacoras.length === 0 &&
     extra.comidas === 0 &&
@@ -516,6 +545,14 @@ function VistaMes({ seleccionada, setSeleccionada, onVerDia }) {
             <View key={tipo} style={styles.leyendaItem}>
               <View style={[styles.punto, { backgroundColor: t.color }]} />
               <Text style={styles.leyendaTexto}>{t.label}</Text>
+            </View>
+          ))}
+          {calsGoogle.map((c) => (
+            <View key={c.id} style={styles.leyendaItem}>
+              <View style={[styles.punto, { backgroundColor: c.color }]} />
+              <Text style={styles.leyendaTexto} numberOfLines={1}>
+                {c.nombre}
+              </Text>
             </View>
           ))}
         </View>
@@ -572,6 +609,28 @@ function VistaMes({ seleccionada, setSeleccionada, onVerDia }) {
           )}
         </View>
       )}
+
+      {/* Eventos de Google Calendar de ese día (solo para ver) */}
+      {deGoogle.map((ev) => (
+        <TouchableOpacity
+          key={ev.id}
+          style={styles.item}
+          onPress={() => detalleExterno(ev)}
+          accessibilityRole="button"
+          accessibilityLabel={`${ev.calNombre}: ${ev.titulo}, ${rangoDe(ev)}`}
+        >
+          <View style={[styles.barraGoogle, { backgroundColor: ev.color }]} />
+          <View style={styles.info}>
+            <Text style={styles.nombre} numberOfLines={2}>
+              {ev.titulo}
+            </Text>
+            <Text style={styles.detalle} numberOfLines={1}>
+              {rangoDe(ev)} · {ev.calNombre}
+              {ev.lugar ? ` · ${ev.lugar}` : ""}
+            </Text>
+          </View>
+        </TouchableOpacity>
+      ))}
 
       {/* Tareas programadas para ese día (pendientes): un toque lleva a Tareas */}
       {porHacer.map((t) => {
@@ -752,6 +811,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   icono: { fontSize: 20 },
+  barraGoogle: { width: 4, alignSelf: "stretch", borderRadius: 2, marginHorizontal: 9 },
 
   info: { flex: 1 },
   nombre: { color: colors.text, fontSize: 14, fontWeight: "500" },

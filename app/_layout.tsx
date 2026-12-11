@@ -50,6 +50,8 @@ const OCULTAS = [
   { name: "perfil", title: "Perfil", atras: true },
   { name: "racha", title: "Racha", atras: true },
   { name: "entreno", title: "Entreno en curso", atras: false },
+  // Vuelta de Google Calendar: se va sola al calendario
+  { name: "google-conectado", title: "Google Calendar", atras: false },
 ];
 
 export default function RootLayout() {

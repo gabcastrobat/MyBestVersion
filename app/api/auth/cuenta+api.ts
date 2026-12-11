@@ -2,6 +2,7 @@ import { error, ipDe, noAutorizado, passwordCorrecta, usuarioDe } from "../../..
 import { comprobarCodigo, enviarCodigo, mensajeCodigoMalo, mensajeEspera } from "../../../src/server/codigos";
 import { ErrorCorreo } from "../../../src/server/correo";
 import { sql } from "../../../src/server/db";
+import { borrarConexion } from "../../../src/server/googleCalendar";
 
 // POST /api/auth/cuenta → { ok }
 // Manda al correo el código para confirmar el borrado (para cuentas que
@@ -39,6 +40,8 @@ export async function DELETE(request: Request) {
     return error("La contraseña no es correcta.", 403);
   }
 
+  // Si tenía Google Calendar conectado, se revoca el permiso allá también
+  await borrarConexion(usuario.id).catch(() => {});
   await sql()`delete from intentos_login where email = ${email}`;
   await sql()`delete from codigos_email where email = ${email}`;
   await sql()`delete from usuarios where id = ${usuario.id}`;

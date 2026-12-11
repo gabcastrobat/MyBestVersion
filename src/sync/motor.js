@@ -70,6 +70,24 @@ function parsear(raw) {
   }
 }
 
+// Ya en la nube, el servidor las pasa a Google Calendar (si la cuenta lo
+// conectó; si no, responde enseguida). Se juntan los cambios seguidos.
+let esperaGoogle = null;
+function llevarTareasAGoogle() {
+  clearTimeout(esperaGoogle);
+  const t = token;
+  esperaGoogle = setTimeout(() => {
+    (async () => {
+      // Hasta 4 vueltas si quedaron muchas pendientes (40 por vuelta)
+      for (let i = 0; i < 4; i++) {
+        const r = await llamar("/google/tareas", { metodo: "POST", token: t });
+        if (r?.error) console.log("Google Calendar:", r.error);
+        if (!r?.conectado || r.error || !r.faltan) break;
+      }
+    })().catch((e) => console.log("Google Calendar:", e?.message));
+  }, 3000);
+}
+
 /**
  * Sube lo pendiente en lotes que no pasan de MAX_BYTES_LOTE. Devuelve las
  * claves que no se pueden subir por ser más grandes de lo que acepta el
@@ -84,6 +102,7 @@ async function subir() {
 
   const enviar = async () => {
     if (lote.length === 0) return;
+    const conTareas = lote.some(({ clave }) => clave === "tareas");
     const { versiones } = await llamar("/sync", {
       metodo: "POST",
       token,
@@ -95,6 +114,7 @@ async function subir() {
     );
     lote = [];
     bytes = 0;
+    if (conTareas) llevarTareasAGoogle();
   };
 
   for (const [clave, raw] of valores) {

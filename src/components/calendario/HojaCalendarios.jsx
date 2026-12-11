@@ -13,6 +13,12 @@ import {
 import { colors } from "../../constants/colors";
 import { espacio, radio, tipo } from "../../constants/tema";
 import { COLORES_EXTERNOS } from "../../storage/calendariosExternos";
+import {
+  conectarGoogle,
+  desconectarGoogle,
+  estadoGoogle,
+  sincronizarTareasGoogle,
+} from "../../sync/googleTareas";
 import { BottomSheet } from "../BottomSheet";
 import { Boton } from "../Boton";
 import { Campo } from "../Campo";
@@ -102,8 +108,9 @@ export function HojaCalendarios({ visible, onClose, externos }) {
   return (
     <BottomSheet visible={visible} onClose={onClose} titulo="Google Calendar" style={styles.hoja}>
       <ScrollView keyboardShouldPersistTaps="handled">
+        <Text style={styles.seccion}>Ver tu Google Calendar aquí</Text>
         <Text style={styles.ayuda}>
-          Tus eventos de Google se ven en Día, Semana y Agenda junto a tus tareas y hábitos. Es
+          Tus eventos de Google se ven en el calendario y en Hoy, junto a tus tareas y hábitos. Es
           solo para ver: para cambiarlos, edítalos en Google.
         </Text>
 
@@ -241,8 +248,156 @@ export function HojaCalendarios({ visible, onClose, externos }) {
           Google actualiza ese link a su ritmo: un evento nuevo puede tardar un rato (a veces horas)
           en verse aquí.
         </Text>
+
+        <TareasAGoogle visible={visible} />
       </ScrollView>
     </BottomSheet>
+  );
+}
+
+// "Sincronizado hace 3 min" a partir de la fecha ISO del servidor
+const desdeIso = (iso) => (iso ? haceCuanto(new Date(iso).getTime()) : "todavía no");
+
+/**
+ * Tareas → Google Calendar: conectar la cuenta (pantalla de permisos de
+ * Google), ver el estado, sincronizar a mano y desconectar.
+ */
+function TareasAGoogle({ visible }) {
+  const [estado, setEstado] = useState(null); // null = cargando
+  const [falla, setFalla] = useState("");
+  const [trabajando, setTrabajando] = useState(false);
+
+  async function cargar() {
+    try {
+      setEstado(await estadoGoogle());
+      setFalla("");
+    } catch (e) {
+      setEstado({ conectado: false });
+      setFalla(e.message || "No se pudo revisar la conexión");
+    }
+  }
+
+  useEffect(() => {
+    if (visible) cargar();
+  }, [visible]);
+
+  async function hacer(accion) {
+    if (trabajando) return;
+    setTrabajando(true);
+    setFalla("");
+    try {
+      await accion();
+    } catch (e) {
+      setFalla(e.message || "Algo falló");
+    } finally {
+      setTrabajando(false);
+      cargar();
+    }
+  }
+
+  const conectar = () =>
+    hacer(async () => {
+      const r = await conectarGoogle();
+      if (r.conectado) {
+        Alert.alert(
+          "¡Listo!",
+          r.creados
+            ? `Se crearon ${r.creados} ${r.creados === 1 ? "tarea" : "tareas"} en tu calendario «MyBestVersion» de Google.`
+            : "Desde ahora tus tareas con fecha se crean solas en el calendario «MyBestVersion» de Google.",
+        );
+      }
+    });
+
+  const sincronizar = () =>
+    hacer(async () => {
+      const r = await sincronizarTareasGoogle();
+      if (r?.error) throw new Error(r.error);
+    });
+
+  function confirmarDesconectar() {
+    Alert.alert(
+      "Desconectar Google",
+      "Tus tareas nuevas ya no se mandarán a Google. Lo que ya está en el calendario «MyBestVersion» se queda allá (puedes borrarlo en Google).",
+      [
+        { text: "Cancelar", style: "cancel" },
+        { text: "Desconectar", style: "destructive", onPress: () => hacer(desconectarGoogle) },
+      ],
+    );
+  }
+
+  return (
+    <View style={styles.bloqueTareas}>
+      <Text style={styles.seccion}>Mandar mis tareas a Google</Text>
+      {estado === null ? (
+        <ActivityIndicator color={colors.textSecondary} style={styles.cargandoEstado} />
+      ) : estado.conectado ? (
+        <>
+          <View style={styles.cal}>
+            <Ionicons name="checkmark-circle" size={22} color={colors.success} />
+            <View style={styles.calInfo}>
+              <Text style={styles.calNombre} numberOfLines={1}>
+                {estado.email || "Cuenta de Google conectada"}
+              </Text>
+              {estado.ultimoError ? (
+                <Text style={styles.calError}>{estado.ultimoError}</Text>
+              ) : (
+                <Text style={styles.calDetalle}>Sincronizado {desdeIso(estado.sincronizadoEn)}</Text>
+              )}
+            </View>
+          </View>
+          <Text style={styles.ayuda}>
+            Cada tarea con fecha se crea sola en el calendario «MyBestVersion» de tu Google: si la
+            cambias se actualiza, al completarla queda con ✓ y si la borras se borra.
+          </Text>
+          <View style={styles.filaBotones}>
+            <TouchableOpacity style={styles.actualizar} onPress={sincronizar} disabled={trabajando} accessibilityRole="button">
+              {trabajando ? (
+                <ActivityIndicator size="small" color={colors.textSecondary} />
+              ) : (
+                <Ionicons name="sync" size={16} color={colors.textSecondary} />
+              )}
+              <Text style={styles.actualizarTexto}>Sincronizar ahora</Text>
+            </TouchableOpacity>
+            {estado.ultimoError ? (
+              <TouchableOpacity style={styles.actualizar} onPress={conectar} disabled={trabajando} accessibilityRole="button">
+                <Ionicons name="key-outline" size={16} color={colors.warning} />
+                <Text style={[styles.actualizarTexto, { color: colors.warning }]}>Volver a conectar</Text>
+              </TouchableOpacity>
+            ) : null}
+            <TouchableOpacity style={styles.actualizar} onPress={confirmarDesconectar} disabled={trabajando} accessibilityRole="button">
+              <Ionicons name="log-out-outline" size={16} color={colors.textMuted} />
+              <Text style={[styles.actualizarTexto, { color: colors.textMuted }]}>Desconectar</Text>
+            </TouchableOpacity>
+          </View>
+        </>
+      ) : (
+        <>
+          <Text style={styles.ayuda}>
+            Cada tarea con fecha que crees en MyBestVersion aparece sola en tu Google Calendar, en
+            un calendario aparte llamado «MyBestVersion». La app solo puede tocar ese calendario:
+            no ve ni cambia el resto.
+          </Text>
+          <View style={styles.aviso}>
+            <Ionicons name="information-circle-outline" size={14} color={colors.textSecondary} />
+            <Text style={styles.avisoTexto}>
+              Google te va a mostrar «Google no verificó esta app». Es normal: la app es tuya y no
+              está publicada. Toca «Avanzada» → «Ir a MyBestVersion» y deja marcado el permiso del
+              calendario.
+              {Platform.OS === "web" ? "\n\nHazlo desde el celular: en la web no vuelve a la app." : ""}
+            </Text>
+          </View>
+          {trabajando ? (
+            <View style={styles.cargando}>
+              <ActivityIndicator color={colors.text} />
+              <Text style={styles.calDetalle}>Esperando a Google…</Text>
+            </View>
+          ) : (
+            <Boton titulo="Conectar con Google" onPress={conectar} />
+          )}
+        </>
+      )}
+      {falla ? <Text style={styles.calError}>{falla}</Text> : null}
+    </View>
   );
 }
 
@@ -314,4 +469,14 @@ const styles = StyleSheet.create({
   },
   agregarTexto: { color: colors.text, ...tipo.subtitulo },
   nota: { color: colors.textMuted, ...tipo.pie, marginTop: espacio.lg, marginBottom: espacio.sm },
+  seccion: { ...tipo.etiqueta, color: colors.textSecondary, textTransform: "uppercase", marginBottom: espacio.sm },
+  bloqueTareas: {
+    marginTop: espacio.lg,
+    paddingTop: espacio.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    paddingBottom: espacio.md,
+  },
+  cargandoEstado: { marginVertical: espacio.md },
+  filaBotones: { flexDirection: "row", flexWrap: "wrap", columnGap: espacio.lg },
 });
