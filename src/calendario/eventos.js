@@ -196,6 +196,26 @@ export function agenda(datos, desde, dias, hoyStr) {
   });
 }
 
+/**
+ * Lo que viene de los calendarios de Google para la tarjeta de Hoy.
+ * Hoy: los de todo el día y los que no han terminado (el que está pasando
+ * sale con `enCurso`), máximo `max`. Si hoy ya no queda nada, el primero de
+ * mañana en `manana`.
+ * @param {object} porDia  { "YYYY-MM-DD": [{ titulo, inicio, fin, ... }] }
+ * @param {number} ahoraMin minutos desde medianoche
+ * @returns {{ hoy: object[], manana: object|null }}
+ */
+export function proximosEventos(porDia, hoyStr, ahoraMin, max = 3) {
+  const orden = (a, b) => (a.inicio ?? -1) - (b.inicio ?? -1);
+  const hoy = (porDia?.[hoyStr] ?? [])
+    .filter((e) => e.inicio === null || (e.fin > e.inicio ? e.fin > ahoraMin : e.inicio >= ahoraMin))
+    .map((e) => ({ ...e, enCurso: e.inicio !== null && e.inicio <= ahoraMin && ahoraMin < e.fin }))
+    .sort(orden)
+    .slice(0, max);
+  const manana = hoy.length ? null : ([...(porDia?.[sumarDias(hoyStr, 1)] ?? [])].sort(orden)[0] ?? null);
+  return { hoy, manana };
+}
+
 /** "7:30 PM" a partir de minutos desde medianoche (para la grilla). */
 export function minutosAHora(minutos) {
   const h24 = Math.floor(minutos / 60) % 24;

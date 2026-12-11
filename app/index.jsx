@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "../src/components/Avatar";
 import { Boton } from "../src/components/Boton";
+import { TarjetaAgenda } from "../src/components/calendario/TarjetaAgenda";
 import { EstadoVacio } from "../src/components/EstadoVacio";
 import { FilaMarcable } from "../src/components/FilaMarcable";
 import { TarjetaJefe } from "../src/components/juego/TarjetaJefe";
@@ -20,6 +21,7 @@ import { TarjetaHabito } from "../src/components/TarjetaHabito";
 import { TarjetaRacha } from "../src/components/TarjetaRacha";
 import { colors } from "../src/constants/colors.js";
 import { espacio, radio, tipo } from "../src/constants/tema";
+import { useCalendariosExternos } from "../src/hooks/useCalendariosExternos";
 import { useComida } from "../src/hooks/useComida";
 import { useGastos } from "../src/hooks/useGastos";
 import { useListas } from "../src/hooks/useListas";
@@ -121,6 +123,8 @@ export default function HoyScreen() {
   const { listas } = useListas();
   // Racha general: días seguidos avanzando (se actualiza al marcar aquí mismo)
   const { estado: estadoRacha } = useRacha();
+  // Google Calendar (si hay alguno conectado): lo que viene hoy
+  const externos = useCalendariosExternos();
 
   // Marcar una tarea: vibración suave solo al completar.
   // (Los hábitos se marcan dentro de TarjetaHabito, que ya vibra por su cuenta.)
@@ -259,6 +263,9 @@ export default function HoyScreen() {
           onPress={() => router.push("/gastos?tab=Gastos")}
         />
       </View>
+
+      {/* Agenda de hoy: eventos de Google Calendar (solo si hay conectado) */}
+      <TarjetaAgenda externos={externos} hoyStr={hoyStr} onPress={() => router.push("/calendario")} />
 
       {/* Accesos: Mi día (avance) y Listas (lo que falta) */}
       <View style={styles.accesos}>

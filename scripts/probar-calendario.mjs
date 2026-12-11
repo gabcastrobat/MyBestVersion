@@ -6,6 +6,7 @@ import {
   distribuir,
   eventosDelDia,
   minutosAHora,
+  proximosEventos,
 } from "../src/calendario/eventos.js";
 
 let ok = 0;
@@ -132,6 +133,23 @@ prueba("Google Calendar: los eventos externos entran con su color y calendario",
   assert.notEqual(clase.id, eventosDelDia({ externos: { [MANANA]: externos[HOY] } }, MANANA, HOY)[1].id);
   // Sin externos, nada cambia
   assert.equal(eventosDelDia({ ...datos, externos: {} }, HOY, HOY).length, eventosDelDia(datos, HOY, HOY).length);
+});
+
+prueba("Hoy: próximos eventos de Google (en curso, terminados y mañana)", () => {
+  const ev = (titulo, inicio, fin) => ({ uid: titulo, titulo, inicio, fin, calId: "g", color: "#4F8EF7", calNombre: "G" });
+  const porDia = {
+    [HOY]: [ev("Tarde", 15 * 60, 16 * 60), ev("Mañanero", 7 * 60, 8 * 60), ev("Ahora", 9 * 60, 11 * 60), ev("Festivo", null, null), ev("Noche", 20 * 60, 21 * 60)],
+    [MANANA]: [ev("Gym", 6 * 60, 7 * 60), ev("Cumple", null, null)],
+  };
+  const r = proximosEventos(porDia, HOY, 10 * 60);
+  // El de las 7 ya terminó; máximo 3, los de todo el día primero
+  assert.deepEqual(r.hoy.map((e) => e.titulo), ["Festivo", "Ahora", "Tarde"]);
+  assert.equal(r.hoy[1].enCurso, true);
+  assert.equal(r.hoy[2].enCurso, false);
+  assert.equal(r.manana, null);
+  // De noche ya no queda nada de hoy (el festivo sí sigue: es de todo el día)
+  assert.deepEqual(proximosEventos({ [HOY]: porDia[HOY].filter((e) => e.inicio !== null), [MANANA]: porDia[MANANA] }, HOY, 22 * 60).manana.titulo, "Cumple");
+  assert.deepEqual(proximosEventos({}, HOY, 0), { hoy: [], manana: null });
 });
 
 prueba("minutos → hora", () => {

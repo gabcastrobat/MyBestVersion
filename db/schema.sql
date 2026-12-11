@@ -90,3 +90,33 @@ CREATE TABLE IF NOT EXISTS envios_codigo (
 );
 CREATE INDEX IF NOT EXISTS envios_codigo_email ON envios_codigo (email, creado_en);
 CREATE INDEX IF NOT EXISTS envios_codigo_ip ON envios_codigo (ip, creado_en);
+
+-- ─── Tareas → Google Calendar ─────────────────────────────────────────────
+
+-- Cuenta de Google conectada para mandar las tareas con fecha a su propio
+-- calendario "MyBestVersion" (permiso calendar.app.created: solo ese
+-- calendario). El refresh token va cifrado con AES-GCM (src/server/cifrado.ts).
+CREATE TABLE IF NOT EXISTS google_calendario (
+  usuario_id          uuid PRIMARY KEY REFERENCES usuarios(id) ON DELETE CASCADE,
+  email               text        NOT NULL DEFAULT '',
+  refresh_cifrado     text        NOT NULL,
+  calendario_id       text,
+  zona                text        NOT NULL DEFAULT 'America/Bogota',
+  conectado_en        timestamptz NOT NULL DEFAULT now(),
+  sincronizado_en     timestamptz,
+  ultimo_error        text,
+  -- Candado: mientras no venza, otra sincronización espera (no duplica)
+  sincronizando_hasta timestamptz
+);
+
+-- Qué evento de Google corresponde a cada tarea, y cómo estaba la última
+-- vez (huella), para tocar Google solo cuando algo cambió.
+CREATE TABLE IF NOT EXISTS google_eventos (
+  usuario_id uuid    NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  tarea_id   text    NOT NULL,
+  evento_id  text    NOT NULL,
+  huella     text    NOT NULL,
+  completada boolean NOT NULL DEFAULT false,
+  fecha      text    NOT NULL DEFAULT '',
+  PRIMARY KEY (usuario_id, tarea_id)
+);

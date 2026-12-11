@@ -15,7 +15,7 @@ dispositivo con AsyncStorage.
 | Mi día   | El guion del día con cosas cortas (tender la cama, desayunar...): rutina de todos los días + lo de solo hoy/mañana, agrupado por mañana/tarde/noche, con aviso opcional a la hora; ideas rápidas y una rutina base para arrancar (desde Más o Hoy) |
 | Listas   | Listas de compras y de cosas para llevar: plantillas (mercado, gym, universidad, viaje), varios ítems con comas, desmarcar todo para reutilizarla y recordatorio único con fecha y hora (desde Más o Hoy) |
 | Tareas   | Tareas con prioridad: tocar para completar, mantener para editar, deslizar para borrar; abajo, lo completado los últimos días |
-| Calendario | Día / Semana / Agenda por horas con tareas, hábitos, Mi día y tus calendarios de **Google Calendar** (solo lectura); Mes con entrenos, enfoque, bitácoras, comidas y gastos, y el año en cuadritos (mapa de calor con días activos y mejor racha) |
+| Calendario | Día / Semana / Agenda por horas con tareas, hábitos, Mi día y tus calendarios de **Google Calendar** (verlos, y mandar tus tareas con fecha a Google); Mes con eventos de Google, entrenos, enfoque, bitácoras, comidas y gastos, y el año en cuadritos (mapa de calor con días activos y mejor racha) |
 | Gastos   | Tres pestañas. **Mi plata**: saldo disponible (con ojito para ocultarlo), total con bolsillos, accesos rápidos, bolsillos con meta opcional, cómo va el mes y últimos movimientos. **Gastos**: por día / semana / mes, gráfico por categoría, presupuesto mensual y barras de 6 meses. **Ingresos**: sueldo, ventas, regalos... por periodo |
 | Enfoque  | Pomodoro: bloques de 15–60 min con descansos, ligados a una tarea si quieres; aviso al terminar y XP (desde Más) |
 | Perfil   | Nombre, teléfono y foto; cuenta: sincronizar, cambiar contraseña, bloqueo con huella, exportar tus datos (JSON), cerrar sesión y borrar la cuenta |
@@ -156,8 +156,48 @@ tu calendario → Integrar el calendario). Sirve cualquier link `.ics`
   internet se ven los últimos eventos guardados.
 - En la web no funciona: Google no permite leer ese link desde un navegador
   (CORS). En el celular sí.
-- Para escribir en Google (crear/editar eventos) hace falta `expo-calendar`,
-  que es nativo: queda para el próximo APK.
+- Los eventos de Google también salen en la vista **Mes** (un punto por
+  calendario y la lista del día) y en **Hoy** (tarjeta "Agenda de hoy":
+  lo que falta hoy o lo primero de mañana).
+
+### Tareas → Google Calendar
+
+Calendario → chip Google → **Conectar con Google**. Desde ahí cada tarea con
+fecha se crea sola en un calendario aparte **"MyBestVersion"** del Google de
+la persona: si se edita se actualiza, al completarla queda con ✓ y si se
+borra (pendiente, de hoy en adelante) se borra. Las completadas que la app
+limpia cada día y las de días pasados se quedan en Google.
+
+- Permiso mínimo: `calendar.app.created` (la app solo puede tocar el
+  calendario que ella misma creó; no ve el principal).
+- Flujo: `POST /api/google/iniciar` → pantalla de Google (con
+  `expo-web-browser`, ya está en el APK) → `GET /api/google/callback` guarda el
+  refresh token **cifrado** (AES-GCM, `src/server/cifrado.ts`) y vuelve con
+  `mybestversion://google-conectado`.
+- Cuándo se sincroniza: después de que la clave `tareas` sube a la nube
+  (`src/sync/motor.js` llama `POST /api/google/tareas`), así que sirve sin
+  internet (se manda al volver) y desde cualquier celular. Lógica pura y
+  probada en `src/server/planGoogle.ts`; `npm run test:google` prueba también
+  el ejecutor contra un Google y un Neon falsos.
+- Tablas: `google_calendario` y `google_eventos` (`npm run db:migrar`).
+
+**Configurar Google Cloud (una vez):**
+1. [console.cloud.google.com](https://console.cloud.google.com) → el proyecto
+   del inicio con Google → *APIs y servicios* → *Biblioteca* → activar
+   **Google Calendar API**.
+2. *Credenciales* → el client OAuth tipo **Web** → *URIs de redireccionamiento
+   autorizados* → `https://mybestversion.expo.app/api/google/callback`.
+   Copia el **secreto del cliente**.
+3. *Pantalla de consentimiento / Google Auth Platform* → *Acceso a datos* →
+   agregar el scope `.../auth/calendar.app.created`. En *Público*, estado
+   **En producción** (en "Prueba" Google vence el permiso a los 7 días). Al
+   conectar saldrá "Google no verificó esta app" → *Avanzada* → *Ir a
+   MyBestVersion* (normal en una app personal sin verificar).
+4. Variables en EAS (entorno production):
+   `eas env:create --environment production --name GOOGLE_OAUTH_CLIENT_SECRET --value "…" --visibility secret`,
+   lo mismo para `GOOGLE_OAUTH_CLIENT_ID` (o deja que use `GOOGLE_CLIENT_IDS`)
+   y `GOOGLE_TOKENS_KEY`.
+5. `npm run db:migrar`, `npm run api:deploy` y `npm run app:update -- "…"`.
 
 ### Mi día y Listas
 
