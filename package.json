@@ -13,6 +13,7 @@
     "test:tareas": "node scripts/probar-tareas.mjs",
     "test:calendario": "node scripts/probar-calendario.mjs",
     "test:racha": "node scripts/probar-racha.mjs",
+    "test:hora": "node scripts/probar-hora.mjs",
     "test:widgets": "node scripts/probar-widgets.cjs",
     "test:auth": "node scripts/probar-auth.mjs",
     "db:migrar": "node --env-file=.env.local scripts/migrar.mjs",

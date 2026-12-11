@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import DateTimePicker from "@react-native-community/datetimepicker";
 import { useState } from "react";
 import {
   Alert,
@@ -13,6 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import SelectorHora from "../src/components/SelectorHora";
 import { colors } from "../src/constants/colors";
 import { useKeyboardOverlap } from "../src/hooks/useKeyboardOverlap";
 import { useAlarmas } from "../src/hooks/useAlarmas";
@@ -74,7 +74,6 @@ export default function AlarmasScreen() {
   const teclado = useKeyboardOverlap();
   const [editandoId, setEditandoId] = useState(null);
   const [form, setForm] = useState(FORM_VACIO);
-  const [showPicker, setShowPicker] = useState(false);
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
 
@@ -174,8 +173,6 @@ export default function AlarmasScreen() {
     .filter((x) => x.fecha)
     .sort((x, y) => x.fecha - y.fecha)[0];
 
-  const fechaPicker = new Date();
-  fechaPicker.setHours(form.hora, form.minuto, 0, 0);
   const desafioForm = DESAFIOS[form.desafio];
 
   return (
@@ -282,32 +279,13 @@ export default function AlarmasScreen() {
               </Text>
 
               {/* Hora */}
-              <TouchableOpacity onPress={() => setShowPicker(true)}>
-                <Text style={styles.horaGrande}>
-                  {textoHora(form.hora, form.minuto)}
-                </Text>
-                <Text style={styles.ayudaCentro}>
-                  Toca para cambiar la hora
-                </Text>
-              </TouchableOpacity>
-              {showPicker && (
-                <DateTimePicker
-                  value={fechaPicker}
-                  mode="time"
-                  is24Hour
-                  onChange={(event, fecha) => {
-                    setShowPicker(false);
-                    // "set" = el usuario confirmó; "dismissed" = canceló
-                    if (event.type === "set" && fecha) {
-                      setForm((f) => ({
-                        ...f,
-                        hora: fecha.getHours(),
-                        minuto: fecha.getMinutes(),
-                      }));
-                    }
-                  }}
-                />
-              )}
+              <SelectorHora
+                hora={form.hora}
+                minuto={form.minuto}
+                onChange={({ hora, minuto }) =>
+                  setForm((f) => ({ ...f, hora, minuto }))
+                }
+              />
 
               {/* Días */}
               <Text style={styles.label}>Repetir</Text>
@@ -522,13 +500,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     marginBottom: 8,
   },
-  horaGrande: {
-    color: colors.text,
-    fontSize: 56,
-    fontWeight: "200",
-    textAlign: "center",
-  },
-  ayudaCentro: { color: colors.textMuted, fontSize: 12, textAlign: "center" },
   label: {
     color: colors.textSecondary,
     fontSize: 13,
