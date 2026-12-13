@@ -5,6 +5,7 @@ import { paletaPorId } from "../src/armario/colorimetria";
 import { BuscadorCiudad, TestColorimetria } from "../src/components/armario/Hojas";
 import { HojaMejorarArmario, HojaOutfitsPrenda } from "../src/components/armario/HojasOutfits";
 import { PrendaEditor } from "../src/components/armario/PrendaEditor";
+import { BORRADOR_INICIAL, TabArmar } from "../src/components/armario/TabArmar";
 import { TabArmario } from "../src/components/armario/TabArmario";
 import { TabCarrusel } from "../src/components/armario/TabCarrusel";
 import { TabEstilo } from "../src/components/armario/TabEstilo";
@@ -20,6 +21,7 @@ import { useArmario } from "../src/hooks/useArmario";
 
 const TABS = [
   { id: "hoy", nombre: "Hoy", icono: "sparkles-outline" },
+  { id: "armar", nombre: "Armar", icono: "body-outline" },
   { id: "carrusel", nombre: "Carrusel", icono: "albums-outline" },
   { id: "armario", nombre: "Armario", icono: "shirt-outline" },
   { id: "estilo", nombre: "Estilo", icono: "color-palette-outline" },
@@ -33,6 +35,8 @@ export default function ArmarioScreen() {
   const [verTest, setVerTest] = useState(false);
   const [ancla, setAncla] = useState({ visible: false, prenda: null });
   const [verTienda, setVerTienda] = useState(false);
+  // Outfit a medio armar: vive aquí para no perderse al cambiar de pestaña
+  const [borrador, setBorrador] = useState(BORRADOR_INICIAL);
 
   const { ajustes, clima } = armario;
   const analisis = useMemo(
@@ -67,6 +71,7 @@ export default function ArmarioScreen() {
         <Segmento opciones={TABS} valor={tab} onChange={setTab} />
       </View>
       {tab === "hoy" ? <TabHoy {...props} /> : null}
+      {tab === "armar" ? <TabArmar {...props} borrador={borrador} setBorrador={setBorrador} /> : null}
       {tab === "carrusel" ? <TabCarrusel {...props} /> : null}
       {tab === "armario" ? <TabArmario {...props} /> : null}
       {tab === "estilo" ? <TabEstilo {...props} /> : null}

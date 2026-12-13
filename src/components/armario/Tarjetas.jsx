@@ -47,8 +47,9 @@ function Anillo({ valor }) {
 /**
  * Tarjeta de outfit: maniquí vestido + piezas + razones.
  * @param {"grande"|"carrusel"} variante
+ * @param {Set<string>} [fijas] prendas que el usuario fijó (se marcan con un pin)
  */
-export function TarjetaOutfit({ outfit, ajustes, esFavorito, onFavorito, alto = 330, variante = "grande", etiqueta, interactivo = true }) {
+export function TarjetaOutfit({ outfit, ajustes, esFavorito, onFavorito, alto = 330, variante = "grande", etiqueta, interactivo = true, fijas }) {
   if (!outfit) return null;
   const grande = variante === "grande";
   return (
@@ -91,11 +92,12 @@ export function TarjetaOutfit({ outfit, ajustes, esFavorito, onFavorito, alto = 
           </View>
           <View style={styles.piezas}>
             {outfit.lista.map((p) => (
-              <View key={p.id} style={styles.pieza} accessible accessibilityLabel={nombrePrenda(p)}>
+              <View key={p.id} style={styles.pieza} accessible accessibilityLabel={`${nombrePrenda(p)}${fijas?.has(p.id) ? ", elegida por ti" : ""}`}>
                 <MiniPrenda prenda={p} tam={grande ? 40 : 34} radio={11} />
                 <Text style={styles.piezaTexto} numberOfLines={2}>
                   {nombrePrenda(p)}
                 </Text>
+                {fijas?.has(p.id) ? <Ionicons name="pin" size={15} color={ACENTO} /> : null}
               </View>
             ))}
           </View>
