@@ -271,8 +271,11 @@ export function ajustePorValoraciones(o, valoraciones = []) {
 // Reglas duras
 // ---------------------------------------------------------------------------
 
-export function reglasDuras(o, analisis, ocasion) {
-  const r = o.lista.map(rasgos);
+/**
+ * @param {Set<string>} [fijasIds] prendas que eligió el usuario: entre ellas
+ *   pueden ir dos estampados (es su decisión); el motor solo evita sumar otro.
+ */
+export function reglasDuras(o, analisis, ocasion, fijasIds = null) {
   // Siempre con camiseta, y buzo/hoodie o chaqueta: uno de los dos, no ambos
   if (!o.superior || !rasgos(o.superior).camiseta) return false;
   if (o.media && o.exterior && rasgos(o.media).buzo) return false;
@@ -285,10 +288,14 @@ export function reglasDuras(o, analisis, ocasion) {
     const ropa = o.lista.filter((p) => ["BASE", "MEDIA", "INFERIOR", "CALZADO"].includes(rasgos(p).capa));
     if (ropa.some((p) => !rasgos(p).deportiva)) return false;
   }
-  const protagonistas = r.filter((x) => ["RAYAS", "CUADROS", "ESTAMPADO", "ESTAMPADO_TOTAL"].includes(x.patron));
-  if (protagonistas.length > 1) return false;
+  const protagonistas = o.lista.filter((p) => esProtagonista(p));
+  const deFijas = fijasIds ? protagonistas.filter((p) => fijasIds.has(p.id)).length : 0;
+  if (protagonistas.length - deFijas + Math.min(1, deFijas) > 1) return false;
   return true;
 }
+
+const PATRONES_PROTAGONISTAS = ["RAYAS", "CUADROS", "ESTAMPADO", "ESTAMPADO_TOTAL"];
+const esProtagonista = (p) => PATRONES_PROTAGONISTAS.includes(rasgos(p).patron);
 
 // ---------------------------------------------------------------------------
 // Generación de candidatos
@@ -303,13 +310,30 @@ function armar(partes) {
   return { ...partes, lista };
 }
 
+/** Puesto de una prenda dentro del outfit (superior, media, inferior…). */
+export function puestoDe(prenda) {
+  const capa = rasgos(prenda).capa;
+  return (
+    {
+      BASE: "superior",
+      MEDIA: "media",
+      INFERIOR: "inferior",
+      EXTERIOR: "exterior",
+      CALZADO: "calzado",
+      ACCESORIO: "accesorio",
+    }[capa] || null
+  );
+}
+
 /**
- * @param {Object} [fija] prenda que TODOS los candidatos deben llevar
- *   ("arma outfits en torno a esta prenda").
+ * @param {Object|Object[]} [fija] prenda (o prendas) que TODOS los candidatos
+ *   deben llevar ("arma outfits en torno a esta prenda").
  */
 export function generarCandidatos(prendas, analisis, ocasion, fija = null) {
+  const fijas = [].concat(fija || []);
+  const idsFijas = new Set(fijas.map((f) => f.id));
   const activas = prendas.filter(
-    (p) => (p.estado || "ACTIVA") === "ACTIVA" && p.id !== fija?.id && enCatalogo(p),
+    (p) => (p.estado || "ACTIVA") === "ACTIVA" && !idsFijas.has(p.id) && enCatalogo(p),
   );
   const porCapa = (capas) => activas.filter((p) => capas.includes(rasgos(p).capa));
   // Prendas olvidadas desempatan a su favor (sin azar: el resultado es estable)
@@ -317,8 +341,7 @@ export function generarCandidatos(prendas, analisis, ocasion, fija = null) {
     -Math.abs(rasgos(p).abrigo - analisis.abrigoRequerido) -
     (p.vecesUsada || 0) * 0.001;
 
-  const rFija = fija ? rasgos(fija) : null;
-  const k = fija ? 2 : 1; // con una prenda fija se exploran más compañeras
+  const k = fijas.length ? 2 : 1; // con prendas fijas se exploran más compañeras
 
   let camisetas = mejores(activas.filter((p) => rasgos(p).camiseta), 6 * k, ajuste);
   let medias = [null, ...mejores(porCapa(["MEDIA"]), 4 * k, ajuste)];
@@ -334,26 +357,28 @@ export function generarCandidatos(prendas, analisis, ocasion, fija = null) {
     accesorios.find((a) => analisis.solFuerte && rasgos(a).sol) ||
     null;
 
-  if (rFija?.camiseta) {
-    camisetas = [fija];
-  } else if (rFija?.capa === "MEDIA") {
-    medias = [fija];
-    // Con buzo/hoodie no va chaqueta
-    if (rFija.buzo) exteriores = [null];
-  } else if (rFija?.capa === "INFERIOR") {
-    inferiores = [fija];
-  } else if (rFija?.capa === "EXTERIOR") {
-    exteriores = [fija];
-    medias = medias.filter((m) => !m || !rasgos(m).buzo);
-  } else if (rFija?.capa === "CALZADO") {
-    zapatos = [fija];
-  } else if (rFija?.capa === "ACCESORIO") {
-    accesorio = fija;
-  } else if (fija) {
-    // Prenda que no cabe en ningún puesto (p. ej. algo retirado
-    // del catálogo): no hay outfit que la lleve.
-    return [];
+  // Cada prenda fija ocupa su puesto; dos en el mismo puesto no se pueden
+  // llevar a la vez, y una prenda sin puesto (retirada del catálogo) tampoco.
+  const puestos = {};
+  for (const f of fijas) {
+    const puesto = enCatalogo(f) ? puestoDe(f) : null;
+    if (!puesto || puestos[puesto]) return [];
+    puestos[puesto] = f;
   }
+  if (puestos.superior) {
+    if (!rasgos(puestos.superior).camiseta) return [];
+    camisetas = [puestos.superior];
+  }
+  if (puestos.media) medias = [puestos.media];
+  if (puestos.inferior) inferiores = [puestos.inferior];
+  if (puestos.exterior) {
+    exteriores = [puestos.exterior];
+    medias = medias.filter((m) => !m || !rasgos(m).buzo);
+  }
+  // Con buzo/hoodie no va chaqueta
+  if (puestos.media && rasgos(puestos.media).buzo) exteriores = exteriores.filter((e) => !e);
+  if (puestos.calzado) zapatos = [puestos.calzado];
+  if (puestos.accesorio) accesorio = puestos.accesorio;
 
   const combos = [];
   for (const superior of camisetas) {
@@ -369,7 +394,7 @@ export function generarCandidatos(prendas, analisis, ocasion, fija = null) {
       }
     }
   }
-  return combos.filter((o) => reglasDuras(o, analisis, ocasion));
+  return combos.filter((o) => reglasDuras(o, analisis, ocasion, idsFijas.size ? idsFijas : null));
 }
 
 // ---------------------------------------------------------------------------
@@ -498,37 +523,125 @@ export const ANALISIS_NEUTRO = {
  * @returns {{ outfits: Object[], sinClima: boolean, faltan: string[] }}
  */
 export function outfitsConPrenda(prendas, ancla, contexto) {
+  return outfitsConPrendas(prendas, [ancla], contexto);
+}
+
+/**
+ * Igual que outfitsConPrenda, pero con varias prendas fijas ("tengo ganas de
+ * ponerme esta camiseta y este jean: ¿qué más les combina?").
+ * @returns {{ outfits: Object[], sinClima: boolean, faltan: string[], conflicto: string|null }}
+ */
+export function outfitsConPrendas(prendas, fijas, contexto) {
   const { ocasion, n = 8 } = contexto;
+  const conflicto = conflictoFijas(fijas);
+  if (conflicto) return { outfits: [], sinClima: false, faltan: [], conflicto };
   let analisis = contexto.analisis || ANALISIS_NEUTRO;
   let sinClima = !contexto.analisis;
-  let candidatos = generarCandidatos(prendas, analisis, ocasion, ancla);
-  if (candidatos.length === 0 && ocasion) candidatos = generarCandidatos(prendas, analisis, null, ancla);
+  let candidatos = generarCandidatos(prendas, analisis, ocasion, fijas);
+  if (candidatos.length === 0 && ocasion) candidatos = generarCandidatos(prendas, analisis, null, fijas);
   if (candidatos.length === 0 && analisis !== ANALISIS_NEUTRO) {
     analisis = ANALISIS_NEUTRO;
     sinClima = true;
-    candidatos = generarCandidatos(prendas, analisis, null, ancla);
+    candidatos = generarCandidatos(prendas, analisis, null, fijas);
   }
   const ctx = { ...contexto, analisis, clima: sinClima ? { supuesto: true } : contexto.clima };
   const puntuados = candidatos
     .map((o) => ({ ...puntuar(o, ctx), id: claveOutfit(o.lista) }))
     .sort((a, b) => b.puntaje - a.puntaje);
-  // Diversidad: dos outfits no repiten la misma compañera principal
+  // Diversidad: dos outfits no repiten las mismas compañeras
+  const ids = new Set(fijas.map((f) => f.id));
   const elegidos = [];
   const companeras = (o) =>
-    o.lista.filter((p) => p.id !== ancla.id && !["CALZADO", "ACCESORIO"].includes(rasgos(p).capa)).map((p) => p.id);
+    o.lista.filter((p) => !ids.has(p.id) && !["CALZADO", "ACCESORIO"].includes(rasgos(p).capa)).map((p) => p.id);
   for (const o of puntuados) {
     if (elegidos.length >= n) break;
-    const ids = companeras(o).join("|");
-    if (!elegidos.some((e) => companeras(e).join("|") === ids)) elegidos.push(o);
+    const clave = companeras(o).join("|");
+    if (!elegidos.some((e) => companeras(e).join("|") === clave)) elegidos.push(o);
   }
   for (const o of puntuados) {
     if (elegidos.length >= Math.min(n, 4)) break;
     if (!elegidos.includes(o)) elegidos.push(o);
   }
-  // Qué capa le falta para cerrar un outfit con esta prenda
-  const capa = rasgos(ancla).capa;
-  const faltan = faltantes([...prendas.filter((p) => p.id !== ancla.id), { ...ancla, estado: "ACTIVA" }]);
-  return { outfits: elegidos, sinClima, faltan: capa ? faltan : [] };
+  // Qué capa le falta al armario para cerrar un outfit con estas prendas
+  const conFijas = [...prendas.filter((p) => !ids.has(p.id)), ...fijas.map((f) => ({ ...f, estado: "ACTIVA" }))];
+  const faltan = fijas.every((f) => rasgos(f).capa) ? faltantes(conFijas) : [];
+  return { outfits: elegidos, sinClima, faltan, conflicto: null };
+}
+
+/**
+ * ¿Estas prendas se pueden llevar juntas? Devuelve el motivo si no.
+ * (Dos del mismo puesto, o buzo/hoodie con chaqueta.)
+ */
+export function conflictoFijas(fijas) {
+  const puestos = {};
+  for (const f of fijas) {
+    const puesto = enCatalogo(f) ? puestoDe(f) : null;
+    if (!puesto) return `${nombrePrenda(f)} ya no está en el catálogo del armario.`;
+    if (puestos[puesto]) return `${nombrePrenda(puestos[puesto])} y ${nombrePrenda(f)} van en el mismo lugar: elige una.`;
+    puestos[puesto] = f;
+  }
+  if (puestos.media && rasgos(puestos.media).buzo && puestos.exterior) {
+    return `${nombrePrenda(puestos.media)} con ${nombrePrenda(puestos.exterior).toLowerCase()} encima queda muy abultado: quita una de las dos.`;
+  }
+  return null;
+}
+
+/** Puestos del outfit en el orden en que se arma, de adentro hacia afuera. */
+export const PUESTOS = [
+  { id: "superior", nombre: "Camiseta", ayuda: "La base: polo, top o camiseta", icono: "tshirt-crew-outline", obligatorio: true },
+  { id: "media", nombre: "Encima", ayuda: "Camisa, buzo o hoodie", icono: "tshirt-v-outline", obligatorio: false },
+  { id: "inferior", nombre: "Abajo", ayuda: "Jean, pantalón, short…", icono: "human-male-height", obligatorio: true },
+  { id: "exterior", nombre: "Chaqueta", ayuda: "Si hace frío o llueve", icono: "hanger", obligatorio: false },
+  { id: "calzado", nombre: "Calzado", ayuda: "Tenis, botas, zapatos…", icono: "shoe-sneaker", obligatorio: true },
+  { id: "accesorio", nombre: "Accesorio", ayuda: "El toque final", icono: "sunglasses", obligatorio: false },
+];
+
+/** Arma un outfit (con roles) a partir de { superior: prenda, media: prenda… }. */
+export function outfitDesdePuestos(puestos) {
+  const o = armar(puestos);
+  return { ...o, id: claveOutfit(o.lista) };
+}
+
+/**
+ * Lectura de un outfit armado a mano: qué falta y qué podría chocar.
+ * No bloquea nada: el usuario decide; esto solo le da criterio.
+ * @returns {{ faltan: string[], avisos: {icono: string, texto: string}[] }}
+ */
+export function diagnosticoManual(o, analisis) {
+  const faltan = PUESTOS.filter((p) => p.obligatorio && !o[p.id]).map((p) => p.nombre.toLowerCase());
+  const avisos = [];
+  if (!o.lista.length) return { faltan, avisos };
+  if (o.media && o.exterior && rasgos(o.media).buzo) {
+    avisos.push({ icono: "layers-outline", texto: "Buzo y chaqueta juntos pueden quedar abultados" });
+  }
+  if (o.lista.filter(esProtagonista).length > 1) {
+    avisos.push({ icono: "grid-outline", texto: "Dos estampados compiten: deja uno de protagonista" });
+  }
+  const noNeutros = new Set(coloresDe(o).filter((c) => !esNeutro(c)));
+  if (noNeutros.size > 3) {
+    avisos.push({ icono: "color-palette-outline", texto: "Muchos colores a la vez: prueba con un neutro" });
+  } else if (noNeutros.size >= 2 && puntajeArmonia(o) < 0.6) {
+    avisos.push({ icono: "color-palette-outline", texto: "Estos colores chocan un poco entre sí" });
+  }
+  const visiblesR = visibles(o).map(rasgos);
+  if (visiblesR.length >= 2) {
+    const f = visiblesR.map((x) => x.formalidad);
+    if (Math.max(...f) - Math.min(...f) >= 3) {
+      avisos.push({ icono: "briefcase-outline", texto: "Mezclas algo muy formal con algo muy casual" });
+    }
+  }
+  if (analisis) {
+    if (analisis.lluvia && o.calzado && rasgos(o.calzado).abierto) {
+      avisos.push({ icono: "rainy-outline", texto: "Hoy llueve: ese calzado se te va a mojar" });
+    }
+    // El abrigo solo se juzga con la parte de arriba y la de abajo puestas
+    if ((o.superior || o.media) && o.inferior) {
+      const d = abrigoOutfit(o) - analisis.abrigoRequerido;
+      if (d <= -1.5) avisos.push({ icono: "snow-outline", texto: `Puede quedarte corto de abrigo para ~${Math.round(analisis.tDia)} °C` });
+      else if (d >= 1.5) avisos.push({ icono: "flame-outline", texto: `Vas muy abrigado para ~${Math.round(analisis.tDia)} °C` });
+    }
+  }
+  return { faltan, avisos };
 }
 
 /** Qué le falta al armario para poder recomendar. */

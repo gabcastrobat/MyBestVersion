@@ -45,6 +45,8 @@ export function FilaChips({ children, style }) {
 }
 
 export function Segmento({ opciones, valor, onChange }) {
+  // Con muchas opciones el texto no cabe al lado del icono: va debajo
+  const apilado = opciones.length > 4;
   return (
     <View style={styles.segmento} accessibilityRole="tablist">
       {opciones.map((o) => {
@@ -56,13 +58,13 @@ export function Segmento({ opciones, valor, onChange }) {
               vibrar();
               onChange(o.id);
             }}
-            style={[styles.segBtn, activo && styles.segBtnActivo]}
+            style={[styles.segBtn, apilado && styles.segBtnApilado, activo && styles.segBtnActivo]}
             accessibilityRole="tab"
             accessibilityState={{ selected: activo }}
             accessibilityLabel={o.nombre}
           >
             <Ionicons name={o.icono} size={17} color={activo ? "#111" : colors.textSecondary} />
-            <Text style={[styles.segTexto, activo && styles.segTextoActivo]} numberOfLines={1}>
+            <Text style={[styles.segTexto, apilado && styles.segTextoApilado, activo && styles.segTextoActivo]} numberOfLines={1}>
               {o.nombre}
             </Text>
           </Pressable>
@@ -247,8 +249,10 @@ const styles = StyleSheet.create({
     minHeight: 42,
     borderRadius: 12,
   },
+  segBtnApilado: { flexDirection: "column", gap: 2, minHeight: 50, paddingHorizontal: 2 },
   segBtnActivo: { backgroundColor: ACENTO },
   segTexto: { color: colors.textSecondary, fontSize: 12, fontWeight: "600" },
+  segTextoApilado: { fontSize: 11 },
   segTextoActivo: { color: "#111" },
   tituloFila: {
     flexDirection: "row",

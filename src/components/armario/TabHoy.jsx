@@ -146,6 +146,10 @@ export function TabHoy({ armario, analisis, paleta, acciones }) {
                     }}
                   />
                 </View>
+                <Pressable onPress={() => acciones.irA("armar")} style={styles.armarYo} accessibilityRole="button">
+                  <Ionicons name="hand-left-outline" size={15} color={ACENTO} />
+                  <Text style={styles.armarYoTexto}>Prefiero armarlo yo</Text>
+                </Pressable>
               </>
             ) : (
               <Text style={styles.nota}>No encontré combinaciones con estos filtros. Prueba quitando la ocasión.</Text>
@@ -231,6 +235,8 @@ const styles = StyleSheet.create({
   saludo: { color: colors.textSecondary, fontSize: 14 },
   h1: { color: colors.text, fontSize: 30, fontWeight: "800", letterSpacing: -0.5, marginTop: 2 },
   botones: { flexDirection: "row", gap: 10, marginTop: 12 },
+  armarYo: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 44, marginTop: 4 },
+  armarYoTexto: { color: ACENTO, fontSize: 14, fontWeight: "600" },
   nota: { color: colors.textMuted, fontSize: 13, marginTop: 10, textAlign: "center", lineHeight: 18 },
   atribucion: { color: "#555", fontSize: 10, textAlign: "center", marginTop: 26 },
   bienvenida: {
