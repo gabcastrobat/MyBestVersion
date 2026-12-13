@@ -18,6 +18,7 @@ import { TarjetaResumenIA } from "../src/components/TarjetaResumenIA";
 import { colors } from "../src/constants/colors";
 import { MAX_ANCLAS } from "../src/constants/planMejora";
 import { usePlan } from "../src/hooks/usePlan";
+import { useScrollConTeclado } from "../src/hooks/useScrollConTeclado";
 import { anclasActivas, diasEstaSemana } from "../src/storage/plan";
 import { inicioSemana } from "../src/utils/fechas";
 
@@ -30,6 +31,8 @@ export default function PlanScreen() {
   const [texto, setTexto] = useState("");
   const [error, setError] = useState("");
   const [nota, setNota] = useState("");
+  // La revisión semanal está al final: sin esto el teclado la tapa
+  const teclado = useScrollConTeclado();
 
   if (p.cargando) return <View style={styles.container} />;
   if (p.error) {
@@ -84,8 +87,16 @@ export default function PlanScreen() {
   }
 
   return (
-    <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.content}>
+    <View ref={teclado.contenedorRef} style={styles.container}>
+      <ScrollView
+        ref={teclado.scrollRef}
+        onLayout={teclado.onLayoutScroll}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: styles.content.paddingBottom + teclado.tapa },
+        ]}
+        keyboardShouldPersistTaps="handled"
+      >
         {/* Aviso de domingo */}
         {esDomingo && !revisionSemana && (
           <View style={styles.domingoBanner}>
@@ -176,7 +187,10 @@ export default function PlanScreen() {
         <View style={styles.seccionHeader}>
           <Text style={styles.seccionTitulo}>Revisión semanal</Text>
         </View>
-        <View style={[styles.card, esDomingo && styles.cardDomingo]}>
+        <View
+          style={[styles.card, esDomingo && styles.cardDomingo]}
+          onLayout={teclado.zona("revision")}
+        >
           {activas.length === 0 && (
             <Text style={styles.sub}>
               Aún no tienes hábitos ancla. Escoge uno de la cola en Hábitos.
@@ -204,6 +218,7 @@ export default function PlanScreen() {
             accessibilityLabel="Nota de la revisión semanal"
             value={nota}
             onChangeText={setNota}
+            onFocus={() => teclado.mostrar("revision")}
             multiline
           />
           <Boton

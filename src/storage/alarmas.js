@@ -8,6 +8,7 @@ import { textoHora12 } from "../utils/hora12";
 //   dias: [0-6]   (0 = domingo, como Date.getDay(); vacío = suena una sola vez),
 //   desafio: "sentadillas" | "flexiones" | "plancha",
 //   cantidad: repeticiones (o segundos en la plancha),
+//   sonido: clave de SONIDOS (las alarmas viejas no lo traen → "sistema"),
 //   activa, updatedAt, deleted }
 
 const KEY = "alarmas";
@@ -18,6 +19,32 @@ export const DESAFIOS = {
   flexiones: { label: "Flexiones", icono: "💪", unidad: "reps", porDefecto: 10, min: 3, max: 100 },
   plancha: { label: "Plancha", icono: "🧱", unidad: "seg", porDefecto: 30, min: 10, max: 300 },
 };
+
+// Sonidos para elegir. `recurso` es el nombre del archivo en
+// assets/sounds (sin .wav): el plugin de expo-notifications lo copia a
+// res/raw de Android y el canal de la notificación lo usa por ese nombre.
+// "sistema" usa el tono de notificación que el usuario tenga en el celular.
+// Para agregar uno: generarlo en scripts/generar-sonidos-alarma.mjs, ponerlo
+// aquí, en app.json (plugin expo-notifications → sounds) y en
+// src/components/SelectorSonido.jsx, y hacer un build nativo nuevo.
+export const SONIDOS = {
+  sistema: { label: "Del celular", icono: "📱", recurso: null },
+  clasica: { label: "Clásica", icono: "⏰", recurso: "alarma_clasica" },
+  amanecer: { label: "Amanecer", icono: "🌅", recurso: "alarma_amanecer" },
+  campanas: { label: "Campanas", icono: "🔔", recurso: "alarma_campanas" },
+  marimba: { label: "Marimba", icono: "🎶", recurso: "alarma_marimba" },
+  retro: { label: "Retro", icono: "👾", recurso: "alarma_retro" },
+  sirena: { label: "Sirena", icono: "🚨", recurso: "alarma_sirena" },
+};
+
+export const SONIDO_POR_DEFECTO = "amanecer";
+
+// Si llega un sonido que no conocemos (alarma vieja, o creada en una versión
+// más nueva de la app en otro dispositivo) se usa el del celular: mejor que
+// suene con otro tono a que no suene.
+export function sonidoDe(alarma) {
+  return SONIDOS[alarma?.sonido] ? alarma.sonido : "sistema";
+}
 
 // Orden de la semana en pantalla: lunes primero
 export const DIAS_SEMANA = [
@@ -84,6 +111,7 @@ export async function saveAlarma(datos) {
     dias: [...new Set(datos.dias)].sort((a, b) => a - b),
     desafio: datos.desafio,
     cantidad,
+    sonido: sonidoDe(datos),
     activa: true,
     updatedAt: new Date().toISOString(),
     deleted: false,
@@ -105,6 +133,7 @@ export async function updateAlarma(id, cambios) {
     etiqueta: (combinada.etiqueta ?? "").trim(),
     dias: [...new Set(combinada.dias)].sort((a, b) => a - b),
     cantidad,
+    sonido: sonidoDe(combinada),
     updatedAt: new Date().toISOString(),
   };
   await guardarTodas(todas.map((a) => (a.id === id ? editada : a)));

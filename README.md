@@ -383,3 +383,14 @@ necesitan APK nuevo. Si no encuentra la huella, no publica nada.
 - `production` → `.aab` para Play Store
 
 Las notificaciones de rutinas solo se pueden probar completas en el APK, no en Expo Go.
+
+### Sonidos de las alarmas
+
+Cada alarma elige su sonido (Clásica, Amanecer, Campanas, Marimba, Retro,
+Sirena o el del celular). Los `.wav` de `assets/sounds` salen de
+`node scripts/generar-sonidos-alarma.mjs` (sintetizados, sin licencias) y el
+plugin de `expo-notifications` los copia a `res/raw`, así que **necesitan APK
+nuevo**: por OTA no llegan. Si el APK no los trae, la alarma suena con el tono
+del celular (nunca muda) y "Probar" lo avisa. En Android el sonido es del
+canal y un canal no se puede cambiar: si retocas un sonido, sube la versión de
+su id en `src/storage/programadorAlarmas.js`.

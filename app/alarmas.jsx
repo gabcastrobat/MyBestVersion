@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 import SelectorHora from "../src/components/SelectorHora";
+import SelectorSonido from "../src/components/SelectorSonido";
 import { colors } from "../src/constants/colors";
 import { useKeyboardOverlap } from "../src/hooks/useKeyboardOverlap";
 import { useAlarmas } from "../src/hooks/useAlarmas";
@@ -20,6 +21,9 @@ import {
   DESAFIOS,
   DIAS_SEMANA,
   proximoDisparo,
+  SONIDO_POR_DEFECTO,
+  SONIDOS,
+  sonidoDe,
   textoDias,
   textoFaltante,
   textoHora,
@@ -34,6 +38,7 @@ const FORM_VACIO = {
   dias: [1, 2, 3, 4, 5],
   desafio: "sentadillas",
   cantidad: String(DESAFIOS.sentadillas.porDefecto),
+  sonido: SONIDO_POR_DEFECTO,
 };
 
 const AVISOS_PERMISOS = [
@@ -56,7 +61,8 @@ const AVISOS_PERMISOS = [
 
 function textoDesafio(alarma) {
   const d = DESAFIOS[alarma.desafio];
-  return `${d.icono} ${alarma.cantidad}${d.unidad === "seg" ? " s de" : ""} ${d.label.toLowerCase()}`;
+  const s = SONIDOS[sonidoDe(alarma)];
+  return `${d.icono} ${alarma.cantidad}${d.unidad === "seg" ? " s de" : ""} ${d.label.toLowerCase()} · ${s.icono} ${s.label}`;
 }
 
 export default function AlarmasScreen() {
@@ -96,6 +102,7 @@ export default function AlarmasScreen() {
       dias: alarma.dias,
       desafio: alarma.desafio,
       cantidad: String(alarma.cantidad),
+      sonido: sonidoDe(alarma),
     });
     setError("");
     setModalVisible(true);
@@ -149,14 +156,16 @@ export default function AlarmasScreen() {
   }
 
   async function handleProbar() {
-    await probarAlarma({
+    const { conSonidoElegido } = await probarAlarma({
       ...form,
       id: editandoId ?? "prueba",
       cantidad: Number(form.cantidad) || 0,
     });
     Alert.alert(
       "Prueba programada",
-      "Sonará en 10 segundos. Bloquea el celular para ver cómo aparece.",
+      conSonidoElegido
+        ? "Sonará en 10 segundos. Bloquea el celular para ver cómo aparece."
+        : "Sonará en 10 segundos, pero con el tono del celular: esta versión de la app todavía no trae los sonidos. Instala el APK nuevo para usarlos.",
     );
   }
 
@@ -341,6 +350,15 @@ export default function AlarmasScreen() {
                   campo("cantidad", v.replace(/[^0-9]/g, ""))
                 }
               />
+
+              <Text style={styles.label}>Sonido</Text>
+              <SelectorSonido
+                value={form.sonido}
+                onChange={(v) => campo("sonido", v)}
+              />
+              <Text style={styles.ayuda}>
+                Toca uno para escucharlo. Con “Probar” lo oyes como sonará de verdad.
+              </Text>
 
               <Text style={styles.label}>Etiqueta (opcional)</Text>
               <TextInput
