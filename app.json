@@ -61,7 +61,15 @@
         "expo-notifications",
         {
           "color": "#44ff88",
-          "defaultChannel": "recordatorios"
+          "defaultChannel": "recordatorios",
+          "sounds": [
+            "./assets/sounds/alarma_clasica.wav",
+            "./assets/sounds/alarma_amanecer.wav",
+            "./assets/sounds/alarma_campanas.wav",
+            "./assets/sounds/alarma_marimba.wav",
+            "./assets/sounds/alarma_retro.wav",
+            "./assets/sounds/alarma_sirena.wav"
+          ]
         }
       ],
       [
