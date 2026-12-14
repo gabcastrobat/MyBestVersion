@@ -11,6 +11,7 @@ import {
   PREFIJOS_LOCALES_DE_CUENTA,
 } from "./almacen";
 import { llamar } from "./api";
+import { borrarTodosLosArchivos } from "../cortes/guardado";
 
 // Motor de sincronización con Neon.
 //
@@ -236,4 +237,6 @@ export async function borrarDatosLocales() {
     K_USUARIO,
   ]);
   await borrarPendientes();
+  // Las selfies del probador de cortes son archivos, no claves
+  borrarTodosLosArchivos();
 }

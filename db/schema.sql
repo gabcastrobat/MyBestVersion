@@ -38,6 +38,9 @@ CREATE TABLE IF NOT EXISTS uso_ia (
   usos       integer NOT NULL DEFAULT 0,
   PRIMARY KEY (usuario_id, fecha)
 );
+-- Imágenes generadas con IA (probador de cortes): cuestan mucho más que un
+-- análisis de texto, por eso llevan su propio tope diario (src/server/usoIa.ts).
+ALTER TABLE uso_ia ADD COLUMN IF NOT EXISTS imagenes integer NOT NULL DEFAULT 0;
 
 -- Al cambiar la contraseña se guarda el momento: los tokens emitidos ANTES
 -- dejan de valer (se cierran las sesiones de los otros dispositivos).

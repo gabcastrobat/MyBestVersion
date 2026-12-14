@@ -51,7 +51,9 @@ export async function clavesSincronizadasLocales() {
 
 // Claves de la cuenta que NO viajan a la nube pero que tampoco deben quedar
 // en el teléfono al cerrar sesión (si no, la siguiente cuenta las vería).
-export const CLAVES_LOCALES_DE_CUENTA = ["perfil_foto", "enfoque_en_curso", "cal_externos"];
+// "cortes": selfies y pruebas del probador de cortes (fotos de la cara: nunca
+// salen del teléfono, salvo el envío puntual a la IA).
+export const CLAVES_LOCALES_DE_CUENTA = ["perfil_foto", "enfoque_en_curso", "cal_externos", "cortes"];
 // Igual, pero por prefijo (claves con id): los eventos guardados de cada
 // calendario de Google (storage/calendariosExternos.js)
 export const PREFIJOS_LOCALES_DE_CUENTA = ["cal_externo:"];

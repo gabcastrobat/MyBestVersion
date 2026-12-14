@@ -3,8 +3,15 @@
 // Variables de entorno (en .env.local y en EAS → production):
 //   GEMINI_API_KEY  → https://aistudio.google.com/apikey
 //   GEMINI_MODEL    → opcional; por defecto MODELO_POR_DEFECTO
+//   GEMINI_IMAGE_MODEL → opcional; modelo que EDITA fotos (probador de cortes),
+//                        por defecto MODELO_IMAGEN_POR_DEFECTO
 
 const MODELO_POR_DEFECTO = "gemini-3.5-flash-lite";
+// "Nano Banana 2": edita fotos conservando la cara. Si sale caro, prueba
+// gemini-3.1-flash-lite-image (más barato, algo menos fiel a la persona).
+const MODELO_IMAGEN_POR_DEFECTO = "gemini-3.1-flash-image";
+export const modeloImagen = () =>
+  process.env.GEMINI_IMAGE_MODEL || MODELO_IMAGEN_POR_DEFECTO;
 const URL_API = "https://generativelanguage.googleapis.com/v1beta/models";
 
 export type ItemComida = {
@@ -82,14 +89,18 @@ export class ErrorIA extends Error {
  * existe, país no soportado) a algo que se entienda. Los errores pasajeros
  * devuelven null y se muestra el "intenta otra vez" de siempre.
  */
-function causaDeError(status: number, detalle: string): string | null {
+function causaDeError(
+  status: number,
+  detalle: string,
+  modelo = process.env.GEMINI_MODEL || MODELO_POR_DEFECTO,
+): string | null {
   const texto = detalle.toLowerCase();
   if (texto.includes("api_key_invalid") || texto.includes("api key not valid"))
     return "la clave GEMINI_API_KEY del servidor no es válida.";
   if (texto.includes("location is not supported"))
     return "Gemini no está disponible en la región del servidor.";
   if (status === 404)
-    return `el modelo "${process.env.GEMINI_MODEL || MODELO_POR_DEFECTO}" no existe (revisa GEMINI_MODEL).`;
+    return `el modelo "${modelo}" no existe (revisa ${modelo === modeloImagen() ? "GEMINI_IMAGE_MODEL" : "GEMINI_MODEL"}).`;
   if (status === 403)
     return "la clave de Gemini no tiene permiso (¿API desactivada o clave restringida?).";
   return null;
@@ -99,9 +110,10 @@ function causaDeError(status: number, detalle: string): string | null {
  * Revisa la configuración de Gemini sin gastar cuota: consulta los datos del
  * modelo (no genera nada). No devuelve la clave, solo si funciona.
  */
-export async function diagnosticarGemini() {
+export async function diagnosticarGemini(
+  modelo = process.env.GEMINI_MODEL || MODELO_POR_DEFECTO,
+) {
   const clave = process.env.GEMINI_API_KEY;
-  const modelo = process.env.GEMINI_MODEL || MODELO_POR_DEFECTO;
   if (!clave)
     return { ok: false, modelo, problema: "Falta GEMINI_API_KEY en el servidor." };
   try {
@@ -114,7 +126,7 @@ export async function diagnosticarGemini() {
       ok: false,
       modelo,
       problema:
-        causaDeError(res.status, detalle) ??
+        causaDeError(res.status, detalle, modelo) ??
         `Gemini respondió ${res.status}.`,
     };
   } catch {
@@ -256,4 +268,100 @@ export async function analizarComida({
     queHacia: "analizar la comida",
   });
   return limpiar(crudo);
+}
+
+/**
+ * Edita una foto con el modelo de imágenes: manda la foto (JPEG base64) y la
+ * instrucción, y devuelve la imagen nueva en base64 con su tipo.
+ * Si el modelo no devuelve imagen (la bloqueó o solo contestó texto) lanza
+ * ErrorIA con un mensaje entendible.
+ */
+export async function editarImagen({
+  imagen,
+  instruccion,
+  queHacia = "generar la imagen",
+}: {
+  imagen: string;
+  instruccion: string;
+  queHacia?: string;
+}): Promise<{ imagen: string; mime: string }> {
+  const clave = process.env.GEMINI_API_KEY;
+  if (!clave)
+    throw new ErrorIA("La IA no está configurada en el servidor.", 503);
+  const modelo = modeloImagen();
+
+  let res: Response;
+  try {
+    res = await fetch(
+      `${URL_API}/${encodeURIComponent(modelo)}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": clave,
+        },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: "user",
+              parts: [
+                { inline_data: { mime_type: "image/jpeg", data: imagen } },
+                { text: instruccion },
+              ],
+            },
+          ],
+          // TEXT además de IMAGE: algunos modelos rechazan "solo imagen".
+          // Sin aspectRatio: al editar, el modelo respeta el de la foto.
+          generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
+        }),
+      },
+    );
+  } catch {
+    throw new ErrorIA("No se pudo contactar el servicio de IA.", 502);
+  }
+
+  if (res.status === 429)
+    throw new ErrorIA(
+      "La IA está ocupada (límite de uso). Intenta en un minuto.",
+      429,
+    );
+  if (!res.ok) {
+    const detalle = await res.text().catch(() => "");
+    console.log("Gemini (imagen) respondió", res.status, detalle.slice(0, 500));
+    const causa = causaDeError(res.status, detalle, modelo);
+    throw new ErrorIA(
+      causa
+        ? `La IA no pudo ${queHacia}: ${causa}`
+        : `La IA no pudo ${queHacia}. Intenta otra vez.`,
+      502,
+    );
+  }
+
+  const datos: any = await res.json();
+  const candidato = datos?.candidates?.[0];
+  const partes: any[] = candidato?.content?.parts ?? [];
+  // La API REST responde en camelCase (inlineData); por si acaso, también snake_case
+  const conImagen = partes.find((p) => (p?.inlineData ?? p?.inline_data)?.data);
+  const img = conImagen?.inlineData ?? conImagen?.inline_data;
+  if (img?.data) {
+    return {
+      imagen: String(img.data),
+      mime: String(img.mimeType ?? img.mime_type ?? "image/png"),
+    };
+  }
+
+  const motivo = String(
+    candidato?.finishReason ?? datos?.promptFeedback?.blockReason ?? "",
+  );
+  console.log(
+    "Gemini (imagen) no devolvió imagen:",
+    motivo,
+    partes.map((p) => p?.text ?? "").join(" ").slice(0, 300),
+  );
+  if (/SAFETY|BLOCK|PROHIBITED|RECITATION/i.test(motivo))
+    throw new ErrorIA(
+      `La IA no quiso ${queHacia} con esa foto. Prueba con otra (de frente, buena luz, sin más personas).`,
+      422,
+    );
+  throw new ErrorIA(`La IA no pudo ${queHacia}. Intenta otra vez.`, 502);
 }

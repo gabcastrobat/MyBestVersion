@@ -19,7 +19,7 @@ import { reprogramarOrganizar } from "../src/storage/recordatoriosOrganizar";
 import { SesionProvider, useSesion, useVersionDatos } from "../src/sync/sesion";
 
 // Las 5 pestañas visibles, en el orden en que aparecen en la barra.
-// Lo demás (Mi día, Listas, Bitácoras, Comida, Personaje, Plan, Gym, Alarmas, Gastos, Armario,
+// Lo demás (Mi día, Listas, Bitácoras, Comida, Personaje, Plan, Gym, Alarmas, Gastos, Armario, Cortes,
 // Perfil) se llega desde "Más" (Personaje también desde la tarjeta de Hoy).
 // `sinBarra`: la pantalla dibuja su propio encabezado (Hoy tiene el saludo).
 const PESTANAS = [
@@ -47,6 +47,7 @@ const OCULTAS = [
   { name: "gastos", title: "Gastos", atras: true },
   { name: "enfoque", title: "Enfoque", atras: true },
   { name: "armario", title: "Armario", atras: true },
+  { name: "cortes", title: "Cortes de pelo", atras: true },
   { name: "perfil", title: "Perfil", atras: true },
   { name: "racha", title: "Racha", atras: true },
   { name: "entreno", title: "Entreno en curso", atras: false },

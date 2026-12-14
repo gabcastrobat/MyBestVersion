@@ -55,3 +55,44 @@ export async function tablaUsoIaExiste() {
   )) as { existe: boolean }[];
   return filas[0]?.existe === true;
 }
+
+// ─── Imágenes (probador de cortes) ───
+// Generar una imagen cuesta mucho más que leer texto: tope aparte y más bajo.
+export const LIMITE_DIARIO_IMAGENES = 8;
+
+// 42703 = la columna no existe: igual que arriba, falta `npm run db:migrar`.
+function siFaltaLaColumna(e: unknown): never {
+  if ((e as { code?: string })?.code === "42703")
+    throw new ErrorIA(
+      "Falta la columna uso_ia.imagenes en la base de datos (hay que correr npm run db:migrar).",
+      503,
+    );
+  siFaltaLaTabla(e);
+}
+
+/** Imágenes que ya generó hoy. */
+export async function imagenesDeHoy(usuarioId: string) {
+  try {
+    const filas = (await sql().query(
+      `select imagenes from uso_ia where usuario_id = $1 and fecha = ${HOY_LOCAL}`,
+      [usuarioId],
+    )) as { imagenes: number }[];
+    return filas[0]?.imagenes ?? 0;
+  } catch (e) {
+    siFaltaLaColumna(e);
+  }
+}
+
+/** Suma una imagen de hoy. Se llama DESPUÉS de una generación exitosa. */
+export async function contarImagen(usuarioId: string) {
+  try {
+    await sql().query(
+      `insert into uso_ia (usuario_id, fecha, usos, imagenes)
+       values ($1, ${HOY_LOCAL}, 0, 1)
+       on conflict (usuario_id, fecha) do update set imagenes = uso_ia.imagenes + 1`,
+      [usuarioId],
+    );
+  } catch (e) {
+    siFaltaLaColumna(e);
+  }
+}
