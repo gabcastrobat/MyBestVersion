@@ -59,6 +59,13 @@ const GRUPOS = [
         titulo: "Armario",
         sub: "Tu outfit del día según el clima, tus colores y tu ánimo",
       },
+      {
+        ruta: "/cortes",
+        icono: "cut-outline",
+        titulo: "Cortes de pelo",
+        sub: "La IA lee tu rostro y te muestra cómo te verías con otro corte",
+        nuevo: true,
+      },
     ],
   },
   {

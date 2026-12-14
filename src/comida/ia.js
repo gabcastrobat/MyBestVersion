@@ -15,15 +15,16 @@ function cargarManipulador() {
 /**
  * Reduce la foto a 768 px de ancho en JPEG (≈100-200 KB): la IA la lee igual
  * de bien y sube mucho más rápido con datos móviles.
+ * @param {number} ancho - otro ancho si hace falta más detalle (ej: cortes)
  * @returns {Promise<string>} base64 sin prefijo
  */
-export async function prepararFoto(uri) {
+export async function prepararFoto(uri, ancho = 768) {
   const mod = cargarManipulador();
   if (!mod)
     throw new Error(
       "Esta versión de la app no puede procesar fotos. Actualiza el APK.",
     );
-  const ctx = mod.ImageManipulator.manipulate(uri).resize({ width: 768 });
+  const ctx = mod.ImageManipulator.manipulate(uri).resize({ width: ancho });
   const imagen = await ctx.renderAsync();
   const r = await imagen.saveAsync({
     base64: true,

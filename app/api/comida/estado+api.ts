@@ -1,13 +1,18 @@
-import { diagnosticarGemini } from "../../../src/server/gemini";
+import { diagnosticarGemini, modeloImagen } from "../../../src/server/gemini";
 import { tablaUsoIaExiste } from "../../../src/server/usoIa";
 
-// GET /api/comida/estado → revisa si el análisis de comida puede funcionar.
+// GET /api/comida/estado → revisa si el análisis de comida puede funcionar
+// (y, en geminiImagenes, el modelo del probador de cortes).
 // Ábrelo en el navegador: https://mybestversion.expo.app/api/comida/estado
 // No gasta cuota de Gemini (solo consulta los datos del modelo) y nunca
 // devuelve la clave ni la cadena de la base de datos, solo si funcionan.
 
 export async function GET() {
-  const gemini = await diagnosticarGemini();
+  const [gemini, geminiImagenes] = await Promise.all([
+    diagnosticarGemini(),
+    // Modelo del probador de cortes (no afecta "todoBien" de la comida)
+    diagnosticarGemini(modeloImagen()),
+  ]);
 
   let baseDeDatos: { ok: boolean; problema: string | null };
   if (!process.env.DATABASE_URL) {
@@ -29,6 +34,7 @@ export async function GET() {
   return Response.json({
     todoBien: gemini.ok && baseDeDatos.ok && jwt.ok,
     gemini,
+    geminiImagenes,
     baseDeDatos,
     sesion: jwt,
   });

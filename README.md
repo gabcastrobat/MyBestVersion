@@ -21,6 +21,7 @@ dispositivo con AsyncStorage.
 | Perfil   | Nombre, teléfono y foto; cuenta: sincronizar, cambiar contraseña, bloqueo con huella, exportar tus datos (JSON), cerrar sesión y borrar la cuenta |
 | Mi plan  | Victorias rápidas, resumen de la semana con IA y revisión semanal (acceso desde Más) |
 | Comida   | Estilo BitePal: calorías y macros con foto o texto (IA), agua, ayuno intermitente, peso, metas calculadas y el cuy como compañero (acceso desde Más) |
+| Cortes de pelo | Selfie → la IA lee la forma de tu cara y tu tipo de pelo, recomienda cortes (y cuáles evitar) y genera una foto tuya con el corte que elijas o escribas; antes/después manteniendo presionado (desde Más) |
 | Personaje | Gamificación estilo Habitica: nivel, XP, oro, vida, tienda de recompensas propias y logros (desde Más o la tarjeta de Hoy) |
 
 ## Arquitectura
@@ -305,6 +306,42 @@ npm run api:deploy
 navegador (`app/api/comida/estado+api.ts`): dice si falta la clave, si la clave o
 el modelo fallan y si falta la tabla `uso_ia` (`npm run db:migrar`). No gasta cuota
 ni muestra secretos.
+
+### Cortes de pelo (probador con IA)
+
+Pantalla `app/cortes.jsx` (desde Más → Cuerpo).
+
+1. **Selfie** (cámara frontal o galería). Se reduce a 1024 px (`src/cortes/ia.js`).
+2. `POST /api/cortes/analizar` (`src/server/cortes.ts → analizarRostro`): Gemini
+   (el mismo `GEMINI_MODEL` de la comida) devuelve la forma del rostro (ovalado,
+   redondo, cuadrado, rectangular, corazón, diamante, triangular), rasgos, tipo de
+   pelo, 5 cortes recomendados con el porqué y un `detalle` para el generador,
+   cortes a evitar y un consejo. Se puede filtrar por largo (corto/medio/largo).
+   Cuenta en el tope diario de IA de siempre.
+3. `POST /api/cortes/probar` (`probarCorte`): manda la selfie + el corte al
+   **modelo de imágenes**, que edita SOLO el pelo (misma cara, ropa, fondo y luz).
+   Tiene su propio tope: `LIMITE_DIARIO_IMAGENES` (8 al día) en la columna
+   `uso_ia.imagenes` → **hay que correr `npm run db:migrar`** una vez.
+4. Las pruebas se guardan **solo en el teléfono** (`documentos/cortes/` + clave
+   local `cortes`, `src/cortes/guardado.js`): nunca se sincronizan y se borran al
+   cerrar sesión. El servidor no guarda ni la selfie ni el resultado.
+
+Variables: usa la misma `GEMINI_API_KEY`. Opcional `GEMINI_IMAGE_MODEL`
+(por defecto `gemini-3.1-flash-image`; `gemini-3.1-flash-lite-image` es más
+barato pero se parece menos a la persona). Generar imágenes **no** entra en la
+capa gratis de Gemini en todos los modelos: revisa la facturación del proyecto en
+AI Studio. El diagnóstico `/api/comida/estado` incluye `geminiImagenes` (si el
+modelo de imágenes existe y la clave tiene acceso).
+
+```bash
+npm run db:migrar        # agrega uso_ia.imagenes
+npm run test:cortes      # rutas contra un Gemini y una base falsos
+npm run api:deploy       # publica las rutas nuevas
+```
+
+Las rutas son nuevas en el servidor y la pantalla usa `expo-image-picker`,
+`expo-file-system` y `expo-sharing`, que el APK ya trae: basta con
+`npm run app:update` (OTA) después del deploy.
 
 ## Desarrollo
 
