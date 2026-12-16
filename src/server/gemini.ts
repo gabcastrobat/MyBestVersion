@@ -107,6 +107,37 @@ function causaDeError(
 }
 
 /**
+ * Gemini responde 429 por tres cosas distintas y solo una se arregla
+ * esperando un minuto:
+ *  - "limit: 0": ese modelo no tiene cuota gratis (pasa con los de imágenes)
+ *    → hay que activar la facturación o cambiar de modelo.
+ *  - cuota "PerDay": se acabó la cuota diaria del proyecto → mañana.
+ *  - el resto: límite por minuto → usa el retryDelay que manda Gemini.
+ * Siempre deja el detalle en el log para poder revisarlo.
+ */
+function errorPorCuota(detalle: string, modelo: string): ErrorIA {
+  console.log("Gemini respondió 429", modelo, detalle.slice(0, 800));
+  const texto = detalle.toLowerCase();
+  if (/limit:\s*0\b/.test(texto))
+    return new ErrorIA(
+      `El modelo "${modelo}" no tiene cuota gratis en Gemini: activa la facturación del proyecto en AI Studio${modelo === modeloImagen() ? " o cambia GEMINI_IMAGE_MODEL" : ""}.`,
+      503,
+    );
+  if (texto.includes("perday"))
+    return new ErrorIA(
+      "Se acabó la cuota diaria de Gemini. Vuelve a intentar mañana.",
+      429,
+    );
+  const espera = Number(/"retrydelay":\s*"(\d+)/.exec(texto)?.[1]);
+  return new ErrorIA(
+    espera > 0
+      ? `La IA está ocupada (límite de uso). Intenta en ${espera} segundos.`
+      : "La IA está ocupada (límite de uso). Intenta en un minuto.",
+    429,
+  );
+}
+
+/**
  * Revisa la configuración de Gemini sin gastar cuota: consulta los datos del
  * modelo (no genera nada). No devuelve la clave, solo si funciona.
  */
@@ -212,10 +243,7 @@ export async function pedirJson({
   }
 
   if (res.status === 429)
-    throw new ErrorIA(
-      "La IA está ocupada (límite de uso). Intenta en un minuto.",
-      429,
-    );
+    throw errorPorCuota(await res.text().catch(() => ""), modelo);
   if (!res.ok) {
     const detalle = await res.text().catch(() => "");
     console.log("Gemini respondió", res.status, detalle.slice(0, 500));
@@ -321,10 +349,7 @@ export async function editarImagen({
   }
 
   if (res.status === 429)
-    throw new ErrorIA(
-      "La IA está ocupada (límite de uso). Intenta en un minuto.",
-      429,
-    );
+    throw errorPorCuota(await res.text().catch(() => ""), modelo);
   if (!res.ok) {
     const detalle = await res.text().catch(() => "");
     console.log("Gemini (imagen) respondió", res.status, detalle.slice(0, 500));

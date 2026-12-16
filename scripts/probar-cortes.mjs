@@ -137,6 +137,49 @@ await prueba("probar: modelo que no existe → mensaje que nombra GEMINI_IMAGE_M
   assert.match((await r.json()).error, /GEMINI_IMAGE_MODEL/);
 });
 
+// Cuerpos 429 con la forma que manda Gemini (RESOURCE_EXHAUSTED + QuotaFailure + RetryInfo)
+const cuota = (mensaje, quotaId, retryDelay) => [429, { error: { code: 429, status: "RESOURCE_EXHAUSTED", message: mensaje, details: [
+  { "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaId }] },
+  ...(retryDelay ? [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay }] : []),
+] } }];
+
+await prueba("probar: modelo sin cuota gratis (limit: 0) → 503 que pide facturación y no se cobra", async () => {
+  gemini.respuesta = cuota("Quota exceeded for metric: generate_content_free_tier_requests, limit: 0, model: gemini-3.1-flash-image",
+    "GenerateRequestsPerDayPerProjectPerModel-FreeTier");
+  const antes = db.imagenes;
+  const r = await pedir(probar, { imagen: FOTO, corte: "Rapado" });
+  assert.equal(r.status, 503);
+  const { error } = await r.json();
+  assert.match(error, /facturación/);
+  assert.match(error, /GEMINI_IMAGE_MODEL/);
+  assert.equal(db.imagenes, antes);
+});
+
+await prueba("probar: cuota diaria agotada → 429 que dice mañana", async () => {
+  gemini.respuesta = cuota("Quota exceeded for metric: generate_content_free_tier_requests, limit: 100",
+    "GenerateRequestsPerDayPerProjectPerModel-FreeTier");
+  const r = await pedir(probar, { imagen: FOTO, corte: "Rapado" });
+  assert.equal(r.status, 429);
+  assert.match((await r.json()).error, /mañana/);
+});
+
+await prueba("probar: límite por minuto → 429 con los segundos de retryDelay", async () => {
+  gemini.respuesta = cuota("Quota exceeded for metric: generate_content_free_tier_requests, limit: 10",
+    "GenerateRequestsPerMinutePerProjectPerModel-FreeTier", "37s");
+  const r = await pedir(probar, { imagen: FOTO, corte: "Rapado" });
+  assert.equal(r.status, 429);
+  assert.match((await r.json()).error, /37 segundos/);
+});
+
+await prueba("analizar: modelo de texto sin cuota gratis → 503 que pide facturación (sin nombrar el de imágenes)", async () => {
+  gemini.respuesta = cuota("limit: 0", "GenerateRequestsPerDayPerProjectPerModel-FreeTier");
+  const r = await pedir(analizar, { imagen: FOTO });
+  assert.equal(r.status, 503);
+  const { error } = await r.json();
+  assert.match(error, /facturación/);
+  assert.doesNotMatch(error, /GEMINI_IMAGE_MODEL/);
+});
+
 await prueba("probar: tope diario → 429 sin llamar a Gemini", async () => {
   db.imagenes = LIMITE_DIARIO_IMAGENES;
   const r = await pedir(probar, { imagen: FOTO, corte: "Rapado" });
