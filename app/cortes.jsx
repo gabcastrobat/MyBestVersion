@@ -5,9 +5,10 @@ import { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Clipboard,
+  Linking,
   Modal,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -19,11 +20,16 @@ import { Campo } from "../src/components/Campo";
 import { Chips } from "../src/components/Chips";
 import { colors } from "../src/constants/colors";
 import { espacio, radio, tipo } from "../src/constants/tema";
-import { persiste } from "../src/cortes/guardado";
+import { armarPrompt } from "../src/cortes/prompt";
 import { useCortes } from "../src/hooks/useCortes";
 
 // Probador de cortes: selfie → la IA lee tu rostro y te recomienda cortes →
-// tocas uno (o escribes el que quieras) y ves una foto tuya con ese corte.
+// tocas uno (o escribes el que quieras) y te armamos el prompt para pegarlo en
+// la app de Gemini con tu selfie. Generar la foto desde aquí cuesta dinero
+// (los modelos de imágenes de Gemini no tienen capa gratis), así que lo hace
+// la persona en su propia cuenta.
+
+const URL_GEMINI = "https://gemini.google.com/app";
 
 const FORMAS = {
   ovalado: { nombre: "Ovalado", icono: "ellipse-outline" },
@@ -62,20 +68,20 @@ function cargarSharing() {
   }
 }
 
-async function compartir(uri) {
+async function compartirSelfie(uri) {
   const sharing = cargarSharing();
   if (!sharing || !(await sharing.isAvailableAsync().catch(() => false))) {
     Alert.alert("No disponible", "Este teléfono no puede compartir la imagen.");
     return;
   }
-  await sharing.shareAsync(uri, { dialogTitle: "Compartir mi nuevo corte" });
+  await sharing.shareAsync(uri, { mimeType: "image/jpeg", dialogTitle: "Enviar mi selfie a Gemini" });
 }
 
 export default function CortesScreen() {
   const c = useCortes();
   const [pedido, setPedido] = useState("");
   const [largo, setLargo] = useState("");
-  const [viendo, setViendo] = useState(null); // prueba abierta en grande
+  const [prompt, setPrompt] = useState(null); // { corte, texto } abierto
 
   async function tomarFoto(desdeCamara) {
     try {
@@ -114,32 +120,34 @@ export default function CortesScreen() {
   }
 
   function cambiarFoto() {
-    const elegir = () =>
-      Alert.alert("Nueva foto", "¿De dónde la sacamos?", [
-        { text: "Cámara", onPress: () => tomarFoto(true) },
-        { text: "Galería", onPress: () => tomarFoto(false) },
-        { text: "Cancelar", style: "cancel" },
-      ]);
-    if (c.pruebas.length === 0) return elegir();
-    Alert.alert(
-      "¿Cambiar la foto?",
-      "Tus pruebas de cortes son con esta foto: se van a borrar.",
-      [
-        { text: "Cancelar", style: "cancel" },
-        { text: "Cambiar", style: "destructive", onPress: elegir },
-      ],
-    );
+    Alert.alert("Nueva foto", "¿De dónde la sacamos?", [
+      { text: "Cámara", onPress: () => tomarFoto(true) },
+      { text: "Galería", onPress: () => tomarFoto(false) },
+      { text: "Cancelar", style: "cancel" },
+    ]);
   }
 
-  async function probar(corte, detalle) {
-    const prueba = await c.probar(corte, detalle);
-    if (prueba) setViendo(prueba);
+  function abrirPrompt(corte, detalle, porque) {
+    const nombre = corte.trim();
+    if (!nombre) return;
+    const a = c.analisis?.esRostro ? c.analisis : null;
+    setPrompt({
+      corte: nombre,
+      texto: armarPrompt({
+        corte: nombre,
+        detalle,
+        porque,
+        forma: a?.forma ? FORMAS[a.forma]?.nombre : undefined,
+        rasgos: a?.rasgos,
+        cabello: a?.cabello,
+      }),
+    });
   }
 
   function borrarTodo() {
     Alert.alert(
       "¿Borrar todo?",
-      "Se borran tu selfie, el análisis y todas las pruebas de este teléfono.",
+      "Se borran tu selfie y el análisis de este teléfono.",
       [
         { text: "Cancelar", style: "cancel" },
         { text: "Borrar", style: "destructive", onPress: c.borrarTodo },
@@ -166,7 +174,7 @@ export default function CortesScreen() {
           <Text style={styles.heroTitulo}>¿Cómo te verías con otro corte?</Text>
           <Text style={styles.heroTexto}>
             Tómate una selfie: la IA lee la forma de tu cara, te dice qué cortes te
-            favorecen y te muestra cómo te verías con el que elijas.
+            favorecen y te arma el prompt para verte con el que elijas en Gemini.
           </Text>
         </View>
 
@@ -200,8 +208,7 @@ export default function CortesScreen() {
 
   const a = c.analisis;
   const forma = a?.forma ? FORMAS[a.forma] : null;
-  const probados = new Set(c.pruebas.map((p) => p.corte));
-  const ocupado = !!c.generando || c.analizando;
+  const ocupado = c.analizando;
 
   return (
     <View style={styles.container}>
@@ -277,40 +284,6 @@ export default function CortesScreen() {
           </View>
         ) : null}
 
-        {c.generando ? (
-          <View style={styles.generando}>
-            <ActivityIndicator color={colors.onAccent} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.generandoTitulo}>Probando «{c.generando}»</Text>
-              <Text style={styles.generandoTexto}>Tarda unos 10 a 30 segundos…</Text>
-            </View>
-          </View>
-        ) : null}
-
-        {/* Tus pruebas */}
-        {c.pruebas.length > 0 ? (
-          <>
-            <Text style={styles.seccion}>Tus pruebas</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <View style={styles.galeria}>
-                {c.pruebas.map((p) => (
-                  <TouchableOpacity
-                    key={p.id}
-                    onPress={() => setViendo(p)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Ver prueba: ${p.corte}`}
-                  >
-                    <Image source={{ uri: p.uri }} style={styles.miniatura} contentFit="cover" />
-                    <Text style={styles.miniaturaTexto} numberOfLines={1}>
-                      {p.corte}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </ScrollView>
-          </>
-        ) : null}
-
         {a?.esRostro ? (
           <>
             {/* Recomendados */}
@@ -334,22 +307,12 @@ export default function CortesScreen() {
                 <TouchableOpacity
                   style={[styles.probar, ocupado && styles.deshabilitado]}
                   disabled={ocupado}
-                  onPress={() => {
-                    const ya = c.pruebas.find((p) => p.corte === r.nombre);
-                    if (ya) setViendo(ya);
-                    else probar(r.nombre, r.detalle);
-                  }}
+                  onPress={() => abrirPrompt(r.nombre, r.detalle, r.porque)}
                   accessibilityRole="button"
-                  accessibilityLabel={`${probados.has(r.nombre) ? "Ver" : "Probar"} ${r.nombre}`}
+                  accessibilityLabel={`Prompt para probar ${r.nombre} en Gemini`}
                 >
-                  <Ionicons
-                    name={probados.has(r.nombre) ? "eye-outline" : "sparkles-outline"}
-                    size={15}
-                    color={colors.onAccent}
-                  />
-                  <Text style={styles.probarTexto}>
-                    {probados.has(r.nombre) ? "Ver" : "Probar"}
-                  </Text>
+                  <Ionicons name="sparkles-outline" size={15} color={colors.onAccent} />
+                  <Text style={styles.probarTexto}>Prompt</Text>
                 </TouchableOpacity>
               </View>
             ))}
@@ -388,7 +351,7 @@ export default function CortesScreen() {
           onChangeText={setPedido}
           maxLength={120}
           returnKeyType="go"
-          onSubmitEditing={() => !ocupado && pedido.trim() && probar(pedido)}
+          onSubmitEditing={() => abrirPrompt(pedido)}
         />
         <View style={styles.ideas}>
           {IDEAS.map((i) => (
@@ -398,82 +361,91 @@ export default function CortesScreen() {
           ))}
         </View>
         <Boton
-          titulo={c.generando ? "Generando…" : "Probar este corte"}
-          onPress={() => !ocupado && pedido.trim() && probar(pedido)}
-          style={(!pedido.trim() || ocupado) && styles.deshabilitado}
+          titulo="Crear prompt"
+          onPress={() => abrirPrompt(pedido)}
+          style={!pedido.trim() && styles.deshabilitado}
         />
-        {c.restantes != null ? (
-          <Text style={styles.privacidad}>Te quedan {c.restantes} pruebas hoy.</Text>
-        ) : null}
 
-        <Boton titulo="Borrar mi foto y pruebas" variante="texto" onPress={borrarTodo} />
-        {!persiste ? (
-          <Text style={styles.privacidad}>
-            En la web las pruebas no se guardan al cerrar la pestaña.
-          </Text>
-        ) : null}
+        <Boton titulo="Borrar mi foto" variante="texto" onPress={borrarTodo} />
       </ScrollView>
 
-      <VisorPrueba
-        prueba={viendo}
-        original={c.foto}
-        onCerrar={() => setViendo(null)}
-        onBorrar={(id) => {
-          setViendo(null);
-          c.borrarPrueba(id);
-        }}
-      />
+      <VisorPrompt prompt={prompt} selfie={c.foto} onCerrar={() => setPrompt(null)} />
     </View>
   );
 }
 
-/** Foto grande con antes/después: mantén presionado para ver tu foto original. */
-function VisorPrueba({ prueba, original, onCerrar, onBorrar }) {
-  const [antes, setAntes] = useState(false);
-  if (!prueba) return null;
+/** Prompt listo para Gemini: copiarlo, mandar la selfie y abrir la app. */
+function VisorPrompt({ prompt, selfie, onCerrar }) {
+  const [copiado, setCopiado] = useState(false);
+  if (!prompt) return null;
+  const movil = Platform.OS !== "web";
+
+  function copiar() {
+    Clipboard.setString(prompt.texto);
+    setCopiado(true);
+  }
+
+  function cerrar() {
+    setCopiado(false);
+    onCerrar();
+  }
+
   return (
-    <Modal visible animationType="fade" onRequestClose={onCerrar}>
+    <Modal visible animationType="slide" onRequestClose={cerrar}>
       <View style={styles.visor}>
         <View style={styles.visorTop}>
-          <TouchableOpacity onPress={onCerrar} style={styles.visorBoton} accessibilityLabel="Cerrar">
+          <TouchableOpacity onPress={cerrar} style={styles.visorBoton} accessibilityLabel="Cerrar">
             <Ionicons name="close" size={24} color={colors.text} />
           </TouchableOpacity>
           <Text style={styles.visorTitulo} numberOfLines={1}>
-            {antes ? "Antes" : prueba.corte}
+            {prompt.corte}
           </Text>
           <View style={styles.visorBoton} />
         </View>
 
-        <Pressable
-          style={{ flex: 1 }}
-          onPressIn={() => setAntes(true)}
-          onPressOut={() => setAntes(false)}
-          accessibilityLabel="Mantén presionado para ver tu foto original"
-        >
-          <Image
-            source={{ uri: antes ? original : prueba.uri }}
-            style={{ flex: 1 }}
-            contentFit="contain"
-            transition={120}
-          />
-        </Pressable>
+        <ScrollView contentContainerStyle={styles.visorContenido}>
+          <Text style={styles.seccionMini}>CÓMO VERTE CON ESTE CORTE (GRATIS)</Text>
+          {[
+            "Copia el prompt.",
+            movil
+              ? "Envía tu selfie a Gemini y elige la app de Gemini."
+              : "Abre Gemini y adjunta tu selfie.",
+            "Pega el prompt en el chat y envíalo.",
+          ].map((t, i) => (
+            <View key={t} style={styles.paso}>
+              <Text style={styles.pasoNumero}>{i + 1}</Text>
+              <Text style={styles.tipTexto}>{t}</Text>
+            </View>
+          ))}
 
-        <Text style={styles.visorAyuda}>Mantén presionada la foto para ver el antes</Text>
-        <View style={styles.visorAcciones}>
-          {Platform.OS !== "web" ? (
-            <TouchableOpacity style={styles.visorAccion} onPress={() => compartir(prueba.uri)}>
-              <Ionicons name="share-social-outline" size={20} color={colors.text} />
-              <Text style={styles.visorAccionTexto}>Compartir</Text>
-            </TouchableOpacity>
-          ) : null}
-          <TouchableOpacity style={styles.visorAccion} onPress={() => onBorrar(prueba.id)}>
-            <Ionicons name="trash-outline" size={20} color={colors.danger} />
-            <Text style={[styles.visorAccionTexto, { color: colors.danger }]}>Borrar</Text>
-          </TouchableOpacity>
-        </View>
-        <Text style={styles.aviso}>
-          Imagen generada con IA: es una aproximación, tu peluquero tiene la última palabra.
-        </Text>
+          <View style={styles.promptCaja}>
+            <Text style={styles.promptTexto} selectable>
+              {prompt.texto}
+            </Text>
+          </View>
+
+          <Boton
+            titulo={copiado ? "¡Copiado!" : "1. Copiar prompt"}
+            onPress={copiar}
+          />
+          {movil && selfie ? (
+            <Boton
+              titulo="2. Enviar mi selfie a Gemini"
+              variante="texto"
+              onPress={() => compartirSelfie(selfie).catch(() => {})}
+            />
+          ) : (
+            <Boton
+              titulo="2. Abrir Gemini"
+              variante="texto"
+              onPress={() => Linking.openURL(URL_GEMINI).catch(() => {})}
+            />
+          )}
+          <Text style={styles.aviso}>
+            La foto la genera Gemini en tu cuenta: es una aproximación, tu peluquero
+            tiene la última palabra.
+          </Text>
+        </ScrollView>
       </View>
     </Modal>
   );
@@ -560,27 +532,12 @@ const styles = StyleSheet.create({
   errorTexto: { ...tipo.pie, color: colors.text, flex: 1 },
   reintentar: { ...tipo.subtitulo, color: colors.accent },
 
-  generando: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: espacio.md,
-    backgroundColor: colors.accent,
-    borderRadius: radio.tarjeta,
-    padding: espacio.lg,
-    marginBottom: espacio.md,
-  },
-  generandoTitulo: { ...tipo.subtitulo, color: colors.onAccent },
-  generandoTexto: { ...tipo.pie, color: colors.onAccent },
-
   seccion: {
     ...tipo.titulo,
     color: colors.text,
     marginTop: espacio.xl,
     marginBottom: espacio.md,
   },
-  galeria: { flexDirection: "row", gap: espacio.md },
-  miniatura: { width: 110, height: 146, borderRadius: radio.tarjeta, backgroundColor: colors.card },
-  miniaturaTexto: { ...tipo.pie, color: colors.textSecondary, width: 110, marginTop: espacio.xs },
 
   corte: {
     flexDirection: "row",
@@ -616,7 +573,28 @@ const styles = StyleSheet.create({
   },
   ideaTexto: { ...tipo.pie, color: colors.textSecondary },
 
-  visor: { flex: 1, backgroundColor: "#000", paddingTop: 40, paddingBottom: espacio.xl },
+  visor: { flex: 1, backgroundColor: colors.background, paddingTop: 40 },
+  visorContenido: { padding: espacio.lg, paddingBottom: 48, gap: espacio.md },
+  paso: { flexDirection: "row", alignItems: "center", gap: espacio.md },
+  pasoNumero: {
+    ...tipo.subtitulo,
+    color: colors.onAccent,
+    backgroundColor: colors.accent,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    textAlign: "center",
+    lineHeight: 24,
+    overflow: "hidden",
+  },
+  promptCaja: {
+    backgroundColor: colors.card,
+    borderRadius: radio.tarjeta,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: espacio.lg,
+  },
+  promptTexto: { ...tipo.pie, color: colors.text, lineHeight: 18 },
   visorTop: {
     flexDirection: "row",
     alignItems: "center",
@@ -625,15 +603,6 @@ const styles = StyleSheet.create({
   },
   visorBoton: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   visorTitulo: { ...tipo.titulo, color: colors.text, flex: 1, textAlign: "center" },
-  visorAyuda: { ...tipo.pie, color: colors.textMuted, textAlign: "center", marginTop: espacio.md },
-  visorAcciones: {
-    flexDirection: "row",
-    justifyContent: "center",
-    gap: espacio.xxl,
-    marginTop: espacio.md,
-  },
-  visorAccion: { alignItems: "center", gap: 4, minWidth: 64, minHeight: 48 },
-  visorAccionTexto: { ...tipo.pie, color: colors.text },
   aviso: {
     ...tipo.pie,
     color: colors.textMuted,
