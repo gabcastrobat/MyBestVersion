@@ -1,28 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  borrarArchivo,
   borrarTodosLosArchivos,
   escribir,
-  guardarImagen,
   guardarSelfie,
   leer,
-  MAX_PRUEBAS,
 } from "../cortes/guardado";
-import { analizarRostro, prepararSelfie, probarCorte } from "../cortes/ia";
+import { analizarRostro, prepararSelfie } from "../cortes/ia";
 
 /**
- * Estado del probador de cortes: la selfie, el análisis del rostro y las
- * pruebas generadas. Todo se queda en el teléfono (ver cortes/guardado.js).
+ * Estado del probador de cortes: la selfie y el análisis del rostro. Todo se
+ * queda en el teléfono (ver cortes/guardado.js). La foto con el corte la genera
+ * la persona en la app de Gemini (ver cortes/prompt.js).
  */
 export function useCortes() {
   const [estado, setEstado] = useState({ foto: null, analisis: null, pruebas: [] });
   const [cargando, setCargando] = useState(true);
   const [analizando, setAnalizando] = useState(false);
-  // Nombre del corte que se está generando (null = ninguno)
-  const [generando, setGenerando] = useState(null);
   const [error, setError] = useState("");
-  const [restantes, setRestantes] = useState(null);
-  // Base64 de la selfie: se calcula una vez y se reusa en cada prueba
+  // Base64 de la selfie: se calcula una vez y se reusa al reanalizar
   const selfie = useRef(null);
   // Copia siempre al día para guardar sin depender del render
   const actual = useRef(estado);
@@ -85,45 +80,6 @@ export function useCortes() {
     [analizar, guardar],
   );
 
-  const probar = useCallback(
-    async (corte, detalle) => {
-      const nombre = corte.trim();
-      if (!nombre || generando) return null;
-      setError("");
-      setGenerando(nombre);
-      try {
-        const r = await probarCorte(await base64(), nombre, detalle);
-        const id = `p${Date.now()}`;
-        const prueba = {
-          id,
-          corte: nombre,
-          uri: guardarImagen(r.imagen, r.mime, id),
-          fecha: new Date().toISOString(),
-        };
-        const pruebas = [prueba, ...actual.current.pruebas];
-        pruebas.slice(MAX_PRUEBAS).forEach((p) => borrarArchivo(p.uri));
-        guardar({ pruebas: pruebas.slice(0, MAX_PRUEBAS) });
-        setRestantes(r.restantes ?? null);
-        return prueba;
-      } catch (e) {
-        setError(e.message || "No se pudo generar la foto.");
-        return null;
-      } finally {
-        setGenerando(null);
-      }
-    },
-    [base64, generando, guardar],
-  );
-
-  const borrarPrueba = useCallback(
-    (id) => {
-      const p = actual.current.pruebas.find((x) => x.id === id);
-      if (p) borrarArchivo(p.uri);
-      guardar({ pruebas: actual.current.pruebas.filter((x) => x.id !== id) });
-    },
-    [guardar],
-  );
-
   const borrarTodo = useCallback(() => {
     borrarTodosLosArchivos();
     selfie.current = null;
@@ -135,13 +91,9 @@ export function useCortes() {
     ...estado,
     cargando,
     analizando,
-    generando,
     error,
-    restantes,
     usarFoto,
     analizar,
-    probar,
-    borrarPrueba,
     borrarTodo,
   };
 }
