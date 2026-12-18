@@ -31,6 +31,7 @@ let token = null;
 let usuarioId = null;
 let alBajar = () => {};
 let alExpirar = () => {};
+let alFaltaAutorizacion = () => {};
 let enCurso = null;
 let otraVez = false;
 let temporizador = null;
@@ -49,6 +50,7 @@ export function configurarSync(opciones) {
   usuarioId = opciones.usuarioId;
   alBajar = opciones.alBajar ?? (() => {});
   alExpirar = opciones.alExpirar ?? (() => {});
+  alFaltaAutorizacion = opciones.alFaltaAutorizacion ?? (() => {});
 }
 
 /** ¿Hay una sesión configurada en este proceso? (ver widgets/acciones.js) */
@@ -96,7 +98,9 @@ function llevarTareasAGoogle() {
  */
 async function subir() {
   const pendientes = await leerPendientes();
-  const valores = await AsyncStorage.multiGet(Object.keys(pendientes));
+  // Una marca vieja de un dato sensible sin autorización no sube (y el
+  // servidor tampoco lo guardaría)
+  const valores = await AsyncStorage.multiGet(Object.keys(pendientes).filter(esSincronizada));
   const muyGrandes = [];
   let lote = [];
   let bytes = 0;
@@ -183,6 +187,8 @@ export function sincronizar() {
       return { ok: true, aviso };
     } catch (e) {
       if (e?.status === 401) alExpirar();
+      // Falta aceptar la política (o cambió de versión): la app la pide
+      else if (e?.status === 403 && e?.datos?.autorizacion) alFaltaAutorizacion(e.datos);
       else console.log("Sync:", e?.message);
       return { ok: false, error: e };
     } finally {

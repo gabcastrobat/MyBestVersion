@@ -1,3 +1,4 @@
+import { json } from "../../../src/server/http";
 import {
   anotarFallo,
   demasiadosIntentos,
@@ -12,6 +13,7 @@ import {
 } from "../../../src/server/auth";
 import { enviarCodigo } from "../../../src/server/codigos";
 import { sql } from "../../../src/server/db";
+import { anotarEvento } from "../../../src/server/legal";
 
 // POST /api/auth/login  { email, password } → { token, usuario }
 // Tras varios intentos fallidos seguidos (por correo o por IP) responde 429
@@ -61,8 +63,9 @@ export async function POST(request: Request) {
     } catch (e) {
       aviso = e instanceof Error ? e.message : "No se pudo enviar el código.";
     }
-    return Response.json({ error: aviso, pendiente: true, email: fila.email }, { status: 403 });
+    return json({ error: aviso, pendiente: true, email: fila.email }, { status: 403 });
   }
 
+  await anotarEvento(fila.id, "login", ip);
   return respuestaSesion(publico(fila));
 }

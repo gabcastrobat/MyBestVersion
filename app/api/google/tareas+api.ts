@@ -1,3 +1,4 @@
+import { json } from "../../../src/server/http";
 import { noAutorizado, usuarioDe } from "../../../src/server/auth";
 import { sincronizarTareas } from "../../../src/server/googleCalendar";
 
@@ -7,5 +8,5 @@ import { sincronizarTareas } from "../../../src/server/googleCalendar";
 export async function POST(request: Request) {
   const usuario = await usuarioDe(request);
   if (!usuario) return noAutorizado();
-  return Response.json(await sincronizarTareas(usuario.id));
+  return json(await sincronizarTareas(usuario.id));
 }

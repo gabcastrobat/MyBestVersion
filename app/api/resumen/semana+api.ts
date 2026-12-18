@@ -1,5 +1,7 @@
+import { json } from "../../../src/server/http";
 import { error, noAutorizado, usuarioDe } from "../../../src/server/auth";
 import { ErrorIA } from "../../../src/server/gemini";
+import { tieneAutorizacion } from "../../../src/server/legal";
 import { resumirSemana } from "../../../src/server/resumenIa";
 import { contarUso, LIMITE_DIARIO_IA, usosDeHoy } from "../../../src/server/usoIa";
 
@@ -25,13 +27,20 @@ export async function POST(request: Request) {
   if (JSON.stringify(datos).length > MAX_DATOS)
     return error("Los datos de la semana son demasiado grandes.", 413);
 
+  // Sin autorización de datos sensibles no viajan a la IA las comidas ni el
+  // ánimo del diario (art. 6 Ley 1581): el resumen sale con lo demás.
+  if (!(await tieneAutorizacion(usuario.id, "sensibles"))) {
+    delete (datos as Record<string, unknown>).comida;
+    delete (datos as Record<string, unknown>).bitacoras;
+  }
+
   try {
     if ((await usosDeHoy(usuario.id)) >= LIMITE_DIARIO_IA) {
       return error(`Llegaste al límite de ${LIMITE_DIARIO_IA} usos de IA por hoy. Vuelve mañana.`, 429);
     }
     const resumen = await resumirSemana(datos);
     await contarUso(usuario.id);
-    return Response.json(resumen);
+    return json(resumen);
   } catch (e) {
     if (e instanceof ErrorIA) return error(e.message, e.status);
     console.log("Error armando el resumen semanal:", e);

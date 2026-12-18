@@ -14,9 +14,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { colors } from "../constants/colors";
 import { googleDisponible } from "../sync/google";
 import { useSesion } from "../sync/sesion";
+import { abrirPolitica } from "../utils/abrirPolitica";
 import { problemaPassword } from "../utils/reglasPassword";
 import { Boton } from "./Boton";
 import { Campo } from "./Campo";
+import { Casilla, estiloCasilla } from "./Casilla";
 import { MedidorPassword } from "./MedidorPassword";
 
 // Inicio de sesión / registro. Con la misma cuenta se ven los mismos datos
@@ -60,6 +62,10 @@ export function PantallaCuenta() {
   const [enviando, setEnviando] = useState(false);
   // Segundos para poder pedir otro código
   const [espera, setEspera] = useState(0);
+  // Autorización de datos al registrarse (Ley 1581): sin marcar de entrada
+  const [aceptaPolitica, setAceptaPolitica] = useState(false);
+  const [aceptaEdad, setAceptaEdad] = useState(false);
+  const [aceptaSensibles, setAceptaSensibles] = useState(false);
   const conGoogle = googleDisponible();
   const t = TEXTOS[modo];
   const contexto = { email, nombre };
@@ -106,8 +112,15 @@ export function PantallaCuenta() {
       if (!correo || !password) return setError("Completa correo y contraseña.");
       const problema = problemaPassword(password, contexto);
       if (problema) return setError(problema);
+      if (!aceptaPolitica || !aceptaEdad) {
+        return setError("Acepta la Política de Tratamiento de Datos y confirma tu edad.");
+      }
       return hacer(async () => {
-        const r = await registrarse(nombre.trim(), correo, password);
+        const r = await registrarse(nombre.trim(), correo, password, {
+          politica: aceptaPolitica,
+          edad: aceptaEdad,
+          sensibles: aceptaSensibles,
+        });
         setEmail(r.email ?? correo);
         ir("codigo");
         setEspera(60);
@@ -222,6 +235,43 @@ export function PantallaCuenta() {
               />
             ) : null}
             {passwordNueva ? <MedidorPassword password={password} contexto={contexto} /> : null}
+
+            {modo === "registro" ? (
+              <View style={styles.legal}>
+                <Casilla
+                  marcada={aceptaPolitica}
+                  onCambiar={setAceptaPolitica}
+                  etiqueta="Leí y acepto la Política de Tratamiento de Datos Personales"
+                >
+                  <Text style={estiloCasilla.label}>
+                    Leí y acepto la{" "}
+                    <Text
+                      style={estiloCasilla.enlace}
+                      onPress={() => abrirPolitica()}
+                      accessibilityRole="link"
+                    >
+                      Política de Tratamiento de Datos
+                    </Text>
+                    , incluido guardarlos en servidores fuera de Colombia.
+                  </Text>
+                </Casilla>
+                <Casilla marcada={aceptaEdad} onCambiar={setAceptaEdad} etiqueta="Tengo 18 años o más">
+                  Tengo 18 años o más.
+                </Casilla>
+                <Casilla
+                  marcada={aceptaSensibles}
+                  onCambiar={setAceptaSensibles}
+                  etiqueta="Opcional: autorizo mis datos sensibles de salud y diario"
+                >
+                  <Text style={estiloCasilla.label}>
+                    <Text style={styles.opcional}>Opcional: </Text>
+                    autorizo mis datos sensibles (comidas, peso, ánimo del diario, fotos de mi cara
+                    para la IA). Sin esto la app funciona igual, pero Comida y Bitácoras quedan solo
+                    en el teléfono.
+                  </Text>
+                </Casilla>
+              </View>
+            ) : null}
 
             {modo === "entrar" ? (
               <TouchableOpacity
@@ -338,4 +388,6 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   googleTexto: { color: colors.text, fontSize: 15, fontWeight: "600" },
+  legal: { marginBottom: 12 },
+  opcional: { color: colors.text, fontWeight: "600" },
 });

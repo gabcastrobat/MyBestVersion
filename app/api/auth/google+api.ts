@@ -1,6 +1,7 @@
-import { error, publico, respuestaSesion } from "../../../src/server/auth";
+import { error, ipDe, publico, respuestaSesion } from "../../../src/server/auth";
 import { sql } from "../../../src/server/db";
 import { clientesGoogle, verificarTokenGoogle } from "../../../src/server/google";
+import { anotarEvento } from "../../../src/server/legal";
 
 type Fila = {
   id: string;
@@ -15,6 +16,10 @@ type Fila = {
 // Entra con Google. Si ya tenías cuenta con ese correo, se vinculan (Google
 // garantiza que el correo es tuyo); si no, se crea una sin contraseña.
 export async function POST(request: Request) {
+  const entro = async (f: Fila, evento: string, status = 200) => {
+    await anotarEvento(f.id, evento, ipDe(request));
+    return respuestaSesion(publico(f), status);
+  };
   const audiencias = clientesGoogle();
   if (!audiencias.length) {
     return error("El servidor no tiene configurado el inicio con Google (falta GOOGLE_CLIENT_IDS).", 503);
@@ -34,7 +39,7 @@ export async function POST(request: Request) {
     select id, email, nombre, password_hash, email_verificado, google_sub
     from usuarios where google_sub = ${g.sub}
   `) as Fila[];
-  if (filas[0]) return respuestaSesion(publico(filas[0]));
+  if (filas[0]) return entro(filas[0], "login_google");
 
   // 2) Hay una cuenta con ese correo: se vincula. Si esa cuenta NO estaba
   //    confirmada, su contraseña la puso alguien que nunca probó tener el
@@ -48,7 +53,7 @@ export async function POST(request: Request) {
     where lower(email) = ${g.email} and google_sub is null
     returning id, email, nombre, password_hash, email_verificado, google_sub
   `) as Fila[];
-  if (filas[0]) return respuestaSesion(publico(filas[0]));
+  if (filas[0]) return entro(filas[0], "login_google");
 
   // 3) Cuenta nueva, sin contraseña
   filas = (await sql()`
@@ -57,7 +62,9 @@ export async function POST(request: Request) {
     on conflict do nothing
     returning id, email, nombre, password_hash, email_verificado, google_sub
   `) as Fila[];
-  if (filas[0]) return respuestaSesion(publico(filas[0]), 201);
+  // La autorización de datos se pide en la app antes de sincronizar nada
+  // (PantallaAutorizacion): Google no la da por nosotros.
+  if (filas[0]) return entro(filas[0], "registro", 201);
 
   // El correo ya está vinculado a OTRA cuenta de Google
   return error("Ese correo ya está vinculado a otra cuenta de Google.", 409);

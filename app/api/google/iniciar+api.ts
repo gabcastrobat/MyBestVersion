@@ -1,3 +1,4 @@
+import { json } from "../../../src/server/http";
 import { error, noAutorizado, usuarioDe } from "../../../src/server/auth";
 import { ErrorGoogle, redirectDe, urlConexion } from "../../../src/server/googleCalendar";
 import { zonaValida } from "../../../src/server/planGoogle";
@@ -11,7 +12,7 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { zona?: unknown } | null;
   const zona = zonaValida(body?.zona) ? body.zona : "America/Bogota";
   try {
-    return Response.json({ url: await urlConexion(usuario.id, zona, redirectDe(request)) });
+    return json({ url: await urlConexion(usuario.id, zona, redirectDe(request)) });
   } catch (e) {
     if (e instanceof ErrorGoogle) return error(e.message, 503);
     throw e;

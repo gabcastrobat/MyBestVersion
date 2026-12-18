@@ -3,68 +3,210 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Política de privacidad · MyBestVersion</title>
+  <meta name="referrer" content="no-referrer">
+  <title>Política de Tratamiento de Datos Personales · MyBestVersion</title>
   <style>
     :root { color-scheme: dark; }
     body { margin: 0; background: #0d0d0d; color: #e8e8e8; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-    main { max-width: 720px; margin: 0 auto; padding: 32px 20px 64px; }
-    h1 { font-size: 28px; margin: 0 0 4px; }
-    h2 { font-size: 19px; margin: 32px 0 8px; }
-    p, li { color: #c9c9c9; }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 28px; margin: 0 0 4px; line-height: 1.25; }
+    h2 { font-size: 20px; margin: 36px 0 8px; }
+    h3 { font-size: 16px; margin: 20px 0 6px; }
+    p, li, td { color: #c9c9c9; }
     .fecha { color: #8a8a8a; font-size: 14px; margin-bottom: 24px; }
     a { color: #b9a6ff; }
     code { background: #1f1f1f; padding: 1px 6px; border-radius: 6px; font-size: 14px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #262626; vertical-align: top; }
+    th { color: #e8e8e8; }
+    .caja { background: #161616; border-radius: 12px; padding: 4px 16px; }
+    nav ol { padding-left: 20px; }
+    /* Datos del Responsable que faltan: se ven a propósito para no publicarlos vacíos */
+    .completar { background: #4a2a00; color: #ffcf70; padding: 0 4px; border-radius: 4px; }
   </style>
 </head>
 <body>
 <main>
-  <h1>Política de privacidad</h1>
-  <p class="fecha">MyBestVersion · Última actualización: 11 de diciembre de 2026</p>
+  <h1>Política de Tratamiento de Datos Personales</h1>
+  <p class="fecha">MyBestVersion · Versión 2026-12-18 · Vigente desde el 18 de diciembre de 2026</p>
 
-  <p>MyBestVersion es una app personal de hábitos, tareas, calendario y finanzas. Esta página explica
-  qué datos usa, para qué y cómo puedes borrarlos.</p>
+  <p>Esta política cumple la Ley 1581 de 2012 y el Decreto 1377 de 2013 (compilado en el Decreto 1074 de
+  2015). Explica quién trata tus datos, cuáles, para qué, dónde se guardan, cómo se protegen y cómo ejerces
+  tus derechos. Al crear una cuenta, la app te pide aceptarla de forma previa, expresa e informada.</p>
 
-  <h2>Qué datos guardamos</h2>
+  <nav class="caja">
+    <ol>
+      <li><a href="#responsable">Responsable del tratamiento</a></li>
+      <li><a href="#datos">Qué datos tratamos y para qué</a></li>
+      <li><a href="#sensibles">Datos sensibles (opcional)</a></li>
+      <li><a href="#proveedores">Proveedores y transferencia internacional</a></li>
+      <li><a href="#google">Google Calendar e inicio con Google</a></li>
+      <li><a href="#seguridad">Seguridad</a></li>
+      <li><a href="#conservacion">Cuánto tiempo guardamos los datos</a></li>
+      <li><a href="#derechos">Tus derechos</a></li>
+      <li><a href="#procedimiento">Cómo hacer una consulta o un reclamo</a></li>
+      <li><a href="#borrar-cuenta">Borrar tu cuenta y tus datos</a></li>
+      <li><a href="#menores">Menores de edad</a></li>
+      <li><a href="#cambios">Cambios a esta política y vigencia</a></li>
+      <li><a href="#contacto">Contacto</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="responsable">1. Responsable del tratamiento</h2>
+  <table>
+    <tr><th>Responsable</th><td><span class="completar">[NOMBRE COMPLETO O RAZÓN SOCIAL]</span></td></tr>
+    <tr><th>Identificación</th><td><span class="completar">[C.C. o NIT]</span></td></tr>
+    <tr><th>Domicilio y dirección</th><td><span class="completar">[CIUDAD, DIRECCIÓN]</span>, Colombia</td></tr>
+    <tr><th>Correo</th><td><span class="completar">[CORREO PARA DATOS PERSONALES]</span></td></tr>
+    <tr><th>Teléfono</th><td><span class="completar">[TELÉFONO]</span></td></tr>
+  </table>
+  <p>El Responsable atiende directamente las consultas y los reclamos sobre datos personales (ver
+  <a href="#procedimiento">sección 9</a>).</p>
+
+  <h2 id="datos">2. Qué datos tratamos y para qué</h2>
+  <table>
+    <tr><th>Dato</th><th>Finalidad</th></tr>
+    <tr><td>Nombre y correo</td><td>Crear y proteger tu cuenta, mandarte códigos de verificación y avisos de seguridad.</td></tr>
+    <tr><td>Contraseña</td><td>Iniciar sesión. Nunca se guarda: solo un resumen irreversible (PBKDF2 con sal).</td></tr>
+    <tr><td>Lo que registras: hábitos, tareas, calendario, gastos, listas, notas, gimnasio, armario, personaje</td><td>Guardarlo y sincronizarlo entre tus dispositivos. Es tuyo: no se vende, no se usa para publicidad ni para perfilarte.</td></tr>
+    <tr><td>Dirección IP y fecha de cada inicio de sesión</td><td>Frenar ataques (límite de intentos), mostrarte la actividad de tu cuenta y guardar la prueba de tu autorización.</td></tr>
+    <tr><td>Fotos de prendas y foto de perfil</td><td>Se guardan solo en tu teléfono.</td></tr>
+    <tr><td>Calendarios por link iCal</td><td>El link y los eventos se guardan solo en tu teléfono y se borran al cerrar sesión.</td></tr>
+    <tr><td>Datos de la semana (hábitos, tareas, gastos)</td><td>Solo si pides el resumen semanal con IA: se envían a Google Gemini para redactarlo y no se guardan allá a nuestro nombre.</td></tr>
+  </table>
+
+  <h2 id="sensibles">3. Datos sensibles (opcional)</h2>
+  <p>Son datos sensibles (art. 5 de la Ley 1581): tus <strong>comidas, calorías, peso, agua y ayuno</strong>
+  (salud), el <strong>ánimo de tu diario</strong> (Bitácoras) y las <strong>fotos de tu cara</strong> del
+  probador de cortes.</p>
   <ul>
-    <li><strong>Tu cuenta:</strong> nombre, correo y contraseña (la contraseña nunca se guarda: solo un
-      resumen cifrado e irreversible).</li>
-    <li><strong>Lo que registras en la app</strong> (hábitos, tareas, gastos, comidas, notas…): se guarda
-      en tu teléfono y, para que lo veas en tus otros dispositivos, en nuestra base de datos.</li>
-    <li><strong>Calendarios por link iCal:</strong> si conectas un calendario con su link secreto, el link y
-      los eventos se guardan <em>solo en tu teléfono</em> y se borran al cerrar sesión.</li>
+    <li><strong>No estás obligado a autorizarlos</strong> y ninguna función básica depende de eso.</li>
+    <li>Sin tu autorización, Comida y Bitácoras se guardan <strong>solo en tu teléfono</strong> (no se
+      sincronizan) y la IA de comidas y de cortes queda desactivada.</li>
+    <li>Con tu autorización se sincronizan con tu cuenta, y la foto de una comida o de tu cara se envía a
+      Google Gemini para analizarla. <strong>La foto no se guarda en nuestro servidor.</strong> Las selfies
+      del probador de cortes nunca se sincronizan.</li>
+    <li>Puedes retirarla cuando quieras en <em>Más → Privacidad y seguridad</em>: en ese momento se borran
+      de la nube y se quedan solo en tu teléfono.</li>
   </ul>
 
-  <h2>Google Calendar</h2>
-  <p>Si tocas «Conectar con Google», la app pide un único permiso:
-    <code>calendar.app.created</code>, que le deja <strong>crear un calendario propio llamado
-    «MyBestVersion»</strong> y manejar los eventos de ese calendario. Con él:</p>
+  <h2 id="proveedores">4. Proveedores y transferencia internacional</h2>
+  <p>Para funcionar, la app usa proveedores que tratan datos por cuenta del Responsable (encargados). Sus
+  servidores están <strong>fuera de Colombia</strong>. Al aceptar esta política autorizas expresamente esa
+  transferencia (art. 26, literal a, de la Ley 1581).</p>
+  <table>
+    <tr><th>Proveedor</th><th>Para qué</th><th>Dónde</th></tr>
+    <tr><td>Neon (base de datos)</td><td>Guardar tu cuenta y tus datos sincronizados</td><td>Servidores de AWS fuera de Colombia</td></tr>
+    <tr><td>Expo (EAS Hosting) / Cloudflare</td><td>El servidor de la app</td><td>Red global de Cloudflare</td></tr>
+    <tr><td>Google (Gemini)</td><td>Funciones de IA, solo cuando las usas</td><td>EE. UU. y otros países</td></tr>
+    <tr><td>Google (Sign-In y Calendar)</td><td>Entrar con Google y, si lo conectas, tu calendario</td><td>EE. UU. y otros países</td></tr>
+    <tr><td>Resend o Brevo</td><td>Enviar los códigos al correo</td><td>EE. UU. / Unión Europea</td></tr>
+  </table>
+  <p><strong>Sobre Google Gemini:</strong> si la API de Gemini se usa sin cuenta de facturación (nivel
+  gratuito), los términos de Google permiten que personas de Google revisen lo enviado, desvinculado de tu
+  cuenta, para mejorar sus productos. Con facturación activa, Google no usa esos datos para mejorar sus
+  productos. Por eso las fotos (datos sensibles) solo se envían con tu autorización explícita.</p>
+  <p>Para comprobar si una contraseña aparece en filtraciones se consulta Have I Been Pwned enviando solo
+  los 5 primeros caracteres de su huella SHA-1: ni la contraseña ni nada que te identifique sale del servidor.</p>
+
+  <h2 id="google">5. Google Calendar e inicio con Google</h2>
+  <p>Si tocas «Conectar con Google», la app pide un único permiso, <code>calendar.app.created</code>, que le
+  deja <strong>crear un calendario propio llamado «MyBestVersion»</strong> y manejar los eventos de ese
+  calendario. Con él:</p>
   <ul>
     <li>Creamos, actualizamos y borramos en ese calendario los eventos de <strong>tus tareas con fecha</strong>.</li>
     <li><strong>No</strong> podemos ver, leer ni cambiar tus otros calendarios ni sus eventos.</li>
-    <li>Guardamos el permiso (refresh token) <strong>cifrado</strong>, el correo de la cuenta conectada y qué
-      evento corresponde a cada tarea. Nada más.</li>
+    <li>Guardamos el permiso (refresh token) <strong>cifrado con AES-GCM</strong>, el correo de la cuenta
+      conectada y qué evento corresponde a cada tarea. Nada más.</li>
     <li>Los datos de Google <strong>no se venden, no se comparten con terceros, no se usan para publicidad</strong>
-      ni para entrenar modelos de inteligencia artificial.</li>
+      ni para entrenar modelos de inteligencia artificial, y nunca se envían a la IA.</li>
   </ul>
   <p>El uso que hace MyBestVersion de la información recibida de las API de Google cumple la
     <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Política de
     datos del usuario de los servicios de API de Google</a>, incluidos los requisitos de uso limitado.</p>
 
-  <h2>Inteligencia artificial</h2>
-  <p>Si usas funciones con IA (leer una comida desde una foto, el resumen de la semana), solo se envía lo
-    necesario para esa función a Google Gemini. Tus datos de Google Calendar nunca se envían a la IA.</p>
-
-  <h2>Cómo borrar tus datos</h2>
+  <h2 id="seguridad">6. Seguridad</h2>
   <ul>
-    <li><strong>Desconectar Google:</strong> Calendario → Google → «Desconectar». Revocamos el permiso y
-      borramos lo guardado. También puedes quitar el acceso en
-      <a href="https://myaccount.google.com/permissions" rel="noopener">myaccount.google.com/permissions</a>.</li>
-    <li><strong>Borrar tu cuenta:</strong> Perfil → «Borrar cuenta». Se borran todos tus datos de nuestra base de
-      datos y se revoca el permiso de Google.</li>
+    <li>Todo viaja cifrado por HTTPS. Las respuestas del servidor no se guardan en cachés intermedias.</li>
+    <li>Contraseñas con PBKDF2-SHA-256 (100.000 iteraciones y sal única); se rechazan las débiles y las
+      que aparecen en filtraciones.</li>
+    <li>Límite de intentos de inicio de sesión por correo y por red; los códigos del correo vencen en 15
+      minutos, aguantan 5 intentos y se guardan solo como HMAC.</li>
+    <li>La sesión se guarda en el almacén cifrado del teléfono (Keystore en Android) y deja de valer al
+      cambiar la contraseña o al cerrar sesión en todos los dispositivos.</li>
+    <li>Bloqueo opcional de la app con huella o rostro.</li>
+    <li>Revisión automática de secretos filtrados en cada cambio del código.</li>
+    <li>Si ocurre un incidente que afecte tus datos, te avisaremos y lo reportaremos a la Superintendencia
+      de Industria y Comercio dentro de los plazos de ley.</li>
   </ul>
 
-  <h2>Contacto</h2>
-  <p>Escríbenos al correo de asistencia que aparece en la pantalla de permisos de Google al conectar tu cuenta.</p>
+  <h2 id="conservacion">7. Cuánto tiempo guardamos los datos</h2>
+  <ul>
+    <li><strong>Tu cuenta y tus datos:</strong> mientras tengas la cuenta. Al borrarla se suprimen de
+      inmediato de nuestra base de datos.</li>
+    <li><strong>Actividad de la cuenta</strong> (inicios de sesión, cambios de contraseña): 90 días.</li>
+    <li><strong>Intentos fallidos y registros de envío de códigos:</strong> 1 día.</li>
+    <li><strong>Prueba de tu autorización:</strong> mientras exista la cuenta.</li>
+    <li><strong>Fotos enviadas a la IA:</strong> no se guardan en nuestro servidor.</li>
+  </ul>
+
+  <h2 id="derechos">8. Tus derechos</h2>
+  <p>Como titular (art. 8 de la Ley 1581) puedes:</p>
+  <ul>
+    <li><strong>Conocer</strong> tus datos: <em>Perfil → Exportar mis datos</em> descarga todo en un archivo.</li>
+    <li><strong>Actualizarlos y rectificarlos:</strong> desde cada pantalla de la app o en Perfil.</li>
+    <li><strong>Pedir prueba de tu autorización:</strong> en <em>Más → Privacidad y seguridad</em> ves cuándo
+      la diste y qué versión de la política aceptaste.</li>
+    <li><strong>Saber cómo se usan</strong> tus datos: esta política, o escribiéndonos.</li>
+    <li><strong>Revocar la autorización y pedir la supresión:</strong> la de datos sensibles se retira con un
+      interruptor; la general, borrando tu cuenta.</li>
+    <li><strong>Acceder gratis</strong> a tus datos.</li>
+    <li><strong>Presentar quejas ante la Superintendencia de Industria y Comercio</strong>
+      (<a href="https://www.sic.gov.co" rel="noopener">sic.gov.co</a>), después de haber hecho tu consulta o
+      reclamo con nosotros.</li>
+  </ul>
+
+  <h2 id="procedimiento">9. Cómo hacer una consulta o un reclamo</h2>
+  <p>Escribe al correo de la <a href="#responsable">sección 1</a> (o desde <em>Más → Privacidad y seguridad →
+  Hacer una consulta o un reclamo</em>) con tu nombre, el correo de tu cuenta, lo que pides y, si es un
+  reclamo, los hechos que lo motivan.</p>
+  <ul>
+    <li><strong>Consultas</strong> (qué datos tenemos, cómo los usamos): respuesta en máximo
+      <strong>10 días hábiles</strong> desde que la recibimos. Si no alcanzamos, te avisamos el motivo y
+      respondemos en máximo 5 días hábiles más.</li>
+    <li><strong>Reclamos</strong> (corregir, actualizar, suprimir, revocar o un incumplimiento): respuesta en
+      máximo <strong>15 días hábiles</strong> desde el día siguiente a recibirlo. Si no alcanzamos, te
+      avisamos el motivo y respondemos en máximo 8 días hábiles más. Si al reclamo le falta información, te
+      la pedimos dentro de los 5 días siguientes; si pasan 2 meses sin respuesta tuya, se entiende desistido.</li>
+  </ul>
+
+  <h2 id="borrar-cuenta">10. Borrar tu cuenta y tus datos</h2>
+  <ul>
+    <li><strong>En la app:</strong> <em>Perfil → Cuenta → Borrar mi cuenta</em>. Confirmas con tu contraseña
+      (o con un código al correo si entras con Google) y se borran de inmediato tu cuenta y
+      <strong>todos</strong> tus datos de nuestra base de datos, la prueba de autorización, la actividad y el
+      permiso de Google Calendar, que también se revoca en Google.</li>
+    <li><strong>Sin la app:</strong> escribe desde el correo de tu cuenta al correo de la
+      <a href="#responsable">sección 1</a> con el asunto «Borrar mi cuenta». Lo hacemos en máximo 15 días
+      hábiles y te confirmamos.</li>
+    <li><strong>Solo Google Calendar:</strong> Calendario → Google → «Desconectar», o quita el acceso en
+      <a href="https://myaccount.google.com/permissions" rel="noopener">myaccount.google.com/permissions</a>.</li>
+  </ul>
+
+  <h2 id="menores">11. Menores de edad</h2>
+  <p>La app es para personas de 18 años o más; al crear la cuenta lo confirmas. No tratamos a sabiendas datos
+  de niños, niñas o adolescentes. Si eres madre, padre o representante y crees que un menor creó una cuenta,
+  escríbenos y la borramos.</p>
+
+  <h2 id="cambios">12. Cambios a esta política y vigencia</h2>
+  <p>Si cambiamos algo sustancial (nuevas finalidades, proveedores o transferencias), la app te lo mostrará y
+  te pedirá autorizar de nuevo antes de seguir sincronizando. Esta versión rige desde el 18 de diciembre de
+  2026. La base de datos estará vigente mientras la app preste el servicio; tus datos, mientras tengas
+  la cuenta.</p>
+
+  <h2 id="contacto">13. Contacto</h2>
+  <p>Consultas, reclamos y solicitudes sobre tus datos personales:
+  <span class="completar">[CORREO PARA DATOS PERSONALES]</span>.</p>
 
   <p><a href="/">← Volver a MyBestVersion</a></p>
 </main>

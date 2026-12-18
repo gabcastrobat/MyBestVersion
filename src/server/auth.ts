@@ -1,6 +1,8 @@
 // Cuentas: hash de contraseñas y tokens de sesión. SOLO servidor.
 import { jwtVerify, SignJWT } from "jose";
+import { tokenVigente } from "../utils/legal.js";
 import { sql } from "./db";
+import { json } from "./http";
 
 // 100.000 iteraciones: es el máximo que acepta el runtime de EAS Hosting
 // (Cloudflare) para PBKDF2 y está dentro de lo recomendado para SHA-256.
@@ -87,18 +89,17 @@ export async function usuarioDe(request: Request): Promise<Usuario | null> {
     const { payload } = await jwtVerify(token, secreto(), { algorithms: ["HS256"] });
     if (!payload.sub) return null;
     const filas = (await sql()`
-      select id, email, nombre, password_hash, password_cambiado_en
+      select id, email, nombre, password_hash, password_cambiado_en, sesiones_desde
       from usuarios where id = ${payload.sub} and email_verificado
-    `) as (FilaUsuario & { password_cambiado_en: string | null })[];
+    `) as (FilaUsuario & {
+      password_cambiado_en: string | null;
+      sesiones_desde: string | null;
+    })[];
     const fila = filas[0];
     if (!fila) return null;
-    // Un token emitido antes de cambiar la contraseña ya no vale.
-    // `iat` va en segundos; se compara también en segundos (el token nuevo
-    // se emite en el mismo segundo del cambio y debe seguir valiendo).
-    if (fila.password_cambiado_en && payload.iat !== undefined) {
-      const cambio = Math.floor(new Date(fila.password_cambiado_en).getTime() / 1000);
-      if (payload.iat < cambio) return null;
-    }
+    // Un token emitido antes de cambiar la contraseña, o antes de "cerrar
+    // sesión en todos los dispositivos", ya no vale.
+    if (!tokenVigente(payload.iat, fila.password_cambiado_en, fila.sesiones_desde)) return null;
     return publico(fila);
   } catch {
     return null;
@@ -130,9 +131,24 @@ export async function guardarPassword(usuarioId: string, hash: string) {
   return publico(filas[0]);
 }
 
+/**
+ * "Cerrar sesión en todos los dispositivos": invalida todos los tokens
+ * emitidos hasta ahora. Devuelve el usuario para emitirle uno nuevo a ESTE
+ * dispositivo (mismo reloj en segundos que `iat`, como guardarPassword).
+ */
+export async function cerrarSesiones(usuarioId: string) {
+  const segundos = Math.floor(Date.now() / 1000);
+  const filas = (await sql()`
+    update usuarios set sesiones_desde = to_timestamp(${segundos})
+    where id = ${usuarioId}
+    returning id, email, nombre, password_hash
+  `) as FilaUsuario[];
+  return publico(filas[0]);
+}
+
 /** Respuesta de "ya entraste": token de sesión + datos de la cuenta. */
 export async function respuestaSesion(u: Usuario, status = 200) {
-  return Response.json({ token: await crearToken(u), usuario: u }, { status });
+  return json({ token: await crearToken(u), usuario: u }, { status });
 }
 
 // ─── Límite de intentos de inicio de sesión ────────────────────────────────
@@ -178,7 +194,7 @@ export const demasiadosIntentos = () =>
   error(`Demasiados intentos. Espera ${VENTANA_MIN} minutos y vuelve a probar.`, 429);
 
 export function error(mensaje: string, status: number) {
-  return Response.json({ error: mensaje }, { status });
+  return json({ error: mensaje }, { status });
 }
 
 export const noAutorizado = () => error("Tu sesión expiró. Vuelve a iniciar sesión.", 401);

@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -34,6 +35,7 @@ export function SeccionCuenta() {
     pedirCodigoBorrar,
     borrarCuenta,
   } = useSesion();
+  const router = useRouter();
   // Las cuentas de antes no traen el dato: todas tenían contraseña
   const tienePassword = usuario?.tienePassword !== false;
   const [aviso, setAviso] = useState(null);
@@ -178,6 +180,14 @@ export function SeccionCuenta() {
           <Ionicons name="download-outline" size={18} color={colors.text} />
         )}
         <Text style={styles.botonTexto}>Exportar mis datos</Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.boton}
+        onPress={() => router.push("/seguridad")}
+        accessibilityRole="button"
+      >
+        <Ionicons name="shield-checkmark-outline" size={18} color={colors.text} />
+        <Text style={styles.botonTexto}>Privacidad y seguridad</Text>
       </TouchableOpacity>
       <TouchableOpacity style={styles.boton} onPress={confirmarSalir} accessibilityRole="button">
         <Ionicons name="log-out-outline" size={18} color={colors.danger} />
@@ -385,7 +395,7 @@ function HojaCrearPassword({ visible, usuario, onClose, onPedirCodigo, onGuardar
 
 // Último paso para borrar la cuenta: confirmar con la contraseña (o, si
 // entras con Google y no tienes, con un código que llega al correo)
-function HojaBorrar({ visible, conPassword, onClose, onPedirCodigo, onBorrar }) {
+export function HojaBorrar({ visible, conPassword, onClose, onPedirCodigo, onBorrar }) {
   const [password, setPassword] = useState("");
   const [codigo, setCodigo] = useState("");
   const [codigoEnviado, setCodigoEnviado] = useState(false);

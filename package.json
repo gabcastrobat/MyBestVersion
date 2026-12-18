@@ -19,6 +19,7 @@
     "test:billetera": "node scripts/probar-billetera.mjs",
     "test:ics": "node scripts/probar-ics.mjs",
     "test:cortes": "node --experimental-transform-types --no-warnings --import ./scripts/cortes-falso/registrar.mjs scripts/probar-cortes.mjs",
+    "test:legal": "node --experimental-transform-types --no-warnings --import ./scripts/legal-falso/registrar.mjs scripts/probar-legal.mjs",
     "test:google": "node scripts/probar-google-tareas.mjs && node --import ./scripts/google-falso/registrar.mjs scripts/probar-google-servidor.mjs",
     "db:migrar": "node --env-file=.env.local scripts/migrar.mjs",
     "api:deploy": "expo export --platform web && eas deploy --prod --environment production",

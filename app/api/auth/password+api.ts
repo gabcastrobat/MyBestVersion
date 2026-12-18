@@ -1,12 +1,15 @@
+import { json } from "../../../src/server/http";
 import {
   crearToken,
   error,
   guardarPassword,
   hashPassword,
+  ipDe,
   noAutorizado,
   passwordCorrecta,
   usuarioDe,
 } from "../../../src/server/auth";
+import { anotarEvento } from "../../../src/server/legal";
 import { revisarPassword } from "../../../src/server/passwords";
 
 // POST /api/auth/password { actual, nueva } → { token, usuario }
@@ -32,5 +35,6 @@ export async function POST(request: Request) {
   if (problema) return error(problema, 400);
 
   const nuevo = await guardarPassword(usuario.id, await hashPassword(body!.nueva as string));
-  return Response.json({ token: await crearToken(nuevo), usuario: nuevo });
+  await anotarEvento(usuario.id, "password_cambiada", ipDe(request));
+  return json({ token: await crearToken(nuevo), usuario: nuevo });
 }

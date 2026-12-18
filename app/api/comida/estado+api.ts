@@ -1,3 +1,4 @@
+import { json } from "../../../src/server/http";
 import { diagnosticarGemini, modeloImagen } from "../../../src/server/gemini";
 import { tablaUsoIaExiste } from "../../../src/server/usoIa";
 
@@ -31,7 +32,7 @@ export async function GET() {
     ? { ok: true, problema: null }
     : { ok: false, problema: "Falta JWT_SECRET: nadie puede iniciar sesión." };
 
-  return Response.json({
+  return json({
     todoBien: gemini.ok && baseDeDatos.ok && jwt.ok,
     gemini,
     geminiImagenes,

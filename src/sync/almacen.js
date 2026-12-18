@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { esClaveSensible } from "../utils/legal.js";
 
 // Reemplazo directo de AsyncStorage para los archivos de src/storage.
 // Guarda en el dispositivo igual que antes y, si la clave es de las que se
@@ -38,15 +39,31 @@ export const CLAVES_SINCRONIZADAS = new Set([
 // servidor acepta como máximo 4 MB por envío). Ej: "actividades_2026".
 const CLAVE_POR_ANIO = /^actividades_\d{4}$/;
 
+// Datos sensibles (comida, bitácoras: ver src/utils/legal.js). Solo viajan
+// a la nube si la persona dio esa autorización; si no, se quedan aquí. Lo
+// fija la sesión con lo que dice el servidor (sesion.jsx → aplicarLegal).
+let sensiblesPermitidos = false;
+
+export function permitirSensibles(si) {
+  sensiblesPermitidos = !!si;
+}
+
+/** ¿Esta clave es de la cuenta? (se exporta y se borra al cerrar sesión) */
+function esDeCuenta(clave) {
+  return CLAVES_SINCRONIZADAS.has(clave) || CLAVE_POR_ANIO.test(clave);
+}
+
 /** ¿Esta clave viaja entre dispositivos? */
 export function esSincronizada(clave) {
-  return CLAVES_SINCRONIZADAS.has(clave) || CLAVE_POR_ANIO.test(clave);
+  return esDeCuenta(clave) && (sensiblesPermitidos || !esClaveSensible(clave));
 }
 
 /** Todas las claves sincronizadas que hay ahora en el dispositivo. */
 export async function clavesSincronizadasLocales() {
   const todas = await AsyncStorage.getAllKeys();
-  return [...new Set([...CLAVES_SINCRONIZADAS, ...todas.filter(esSincronizada)])];
+  // Todas las de la cuenta, también las sensibles que no viajan: así se
+  // exportan y se borran al cerrar sesión igual que las demás
+  return [...new Set([...CLAVES_SINCRONIZADAS, ...todas.filter(esDeCuenta)])];
 }
 
 // Claves de la cuenta que NO viajan a la nube pero que tampoco deben quedar
@@ -55,8 +72,10 @@ export async function clavesSincronizadasLocales() {
 // salen del teléfono, salvo el envío puntual a la IA).
 export const CLAVES_LOCALES_DE_CUENTA = ["perfil_foto", "enfoque_en_curso", "cal_externos", "cortes"];
 // Igual, pero por prefijo (claves con id): los eventos guardados de cada
-// calendario de Google (storage/calendariosExternos.js)
-export const PREFIJOS_LOCALES_DE_CUENTA = ["cal_externo:"];
+// calendario de Google (storage/calendariosExternos.js).
+// "respaldo_local_": copias de seguridad de datos de la cuenta (motor.js y
+// sesion.jsx); no deben quedar para la siguiente persona que use el teléfono.
+export const PREFIJOS_LOCALES_DE_CUENTA = ["cal_externo:", "respaldo_local_"];
 
 const K_PENDIENTES = "__sync_pendientes";
 
@@ -106,6 +125,13 @@ export async function limpiarPendientes(subidas) {
 
 export async function marcarPendientes(claves) {
   await marcar(claves);
+}
+
+/** Quita estas claves de lo pendiente (ej: datos sensibles sin autorización). */
+export async function quitarPendientes(claves) {
+  const p = await cargarPendientes();
+  for (const k of claves) delete p[k];
+  await AsyncStorage.setItem(K_PENDIENTES, JSON.stringify(p));
 }
 
 export async function borrarPendientes() {

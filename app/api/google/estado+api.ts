@@ -1,3 +1,4 @@
+import { json } from "../../../src/server/http";
 import { noAutorizado, usuarioDe } from "../../../src/server/auth";
 import { borrarConexion, conexionDe } from "../../../src/server/googleCalendar";
 
@@ -6,7 +7,7 @@ export async function GET(request: Request) {
   const usuario = await usuarioDe(request);
   if (!usuario) return noAutorizado();
   const c = await conexionDe(usuario.id);
-  return Response.json({
+  return json({
     conectado: !!c,
     email: c?.email ?? null,
     ultimoError: c?.ultimo_error ?? null,
@@ -21,5 +22,5 @@ export async function DELETE(request: Request) {
   const usuario = await usuarioDe(request);
   if (!usuario) return noAutorizado();
   await borrarConexion(usuario.id);
-  return Response.json({ ok: true });
+  return json({ ok: true });
 }
