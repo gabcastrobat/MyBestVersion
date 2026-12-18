@@ -9,7 +9,8 @@ import {
 import { cancelarOrganizar } from "../storage/recordatoriosOrganizar";
 import { limpiarRacha } from "../racha/refrescar";
 import { cancelarRecordatoriosFijos } from "../storage/recordatoriosFijos";
-import almacen from "./almacen";
+import { CLAVES_SENSIBLES, POLITICA_VERSION } from "../utils/legal.js";
+import almacen, { marcarPendientes, permitirSensibles, quitarPendientes } from "./almacen";
 import { escucharCambiosExternos } from "./cambiosExternos";
 import { llamar } from "./api";
 import { cerrarGoogle, pedirTokenGoogle } from "./google";
@@ -27,6 +28,10 @@ import { borrarToken, guardarToken, leerToken } from "./token";
 // `versionDatos` sube y los hooks vuelven a leer del almacenamiento.
 
 const K_USUARIO_SESION = "sesion_usuario";
+// Lo último que dijo el servidor de las autorizaciones de datos de esta
+// cuenta: { tratamiento: versión aceptada | null, sensibles: boolean }.
+// Sirve sin internet; se borra al cerrar sesión.
+const K_LEGAL = "legal_estado";
 const SesionContext = createContext(null);
 
 export function SesionProvider({ children }) {
@@ -36,6 +41,73 @@ export function SesionProvider({ children }) {
   const [sincronizando, setSincronizando] = useState(false);
   const [ultimaSync, setUltimaSync] = useState(null);
   const tokenRef = useRef(null);
+  // Autorizaciones de datos (Ley 1581). null = aún no se sabe (sin internet
+  // y sin nada guardado): en ese caso no se bloquea la app.
+  // { tratamiento, sensibles, autorizaciones, eventos }
+  const [legal, setLegal] = useState(null);
+  const legalRef = useRef(null);
+
+  const ponerLegal = useCallback((nuevo) => {
+    legalRef.current = nuevo;
+    permitirSensibles(!!nuevo?.sensibles);
+    setLegal(nuevo);
+  }, []);
+
+  /** Aplica la respuesta de GET/POST /api/legal. */
+  const aplicarLegal = useCallback(
+    async (d) => {
+      const antes = legalRef.current;
+      const nuevo = {
+        tratamiento: d.vigentes?.tratamiento ? d.politica : null,
+        sensibles: !!d.vigentes?.sensibles,
+        autorizaciones: d.autorizaciones ?? {},
+        eventos: d.eventos ?? [],
+      };
+      ponerLegal(nuevo);
+      if (!nuevo.sensibles) {
+        await quitarPendientes(CLAVES_SENSIBLES);
+      } else if (antes && antes.sensibles === false) {
+        // Recién autorizados en ESTE teléfono: lo que se guardó solo aquí
+        // sube a la nube. Antes se copia aparte por si otro dispositivo
+        // tenía su propia versión (gana la última que llega).
+        const pares = (await AsyncStorage.multiGet(CLAVES_SENSIBLES)).filter(([, v]) => v != null);
+        for (const [k, v] of pares) await AsyncStorage.setItem(`respaldo_local_${k}`, v);
+        await marcarPendientes(pares.map(([k]) => k));
+      }
+      await AsyncStorage.setItem(
+        K_LEGAL,
+        JSON.stringify({ tratamiento: nuevo.tratamiento, sensibles: nuevo.sensibles }),
+      );
+      return d;
+    },
+    [ponerLegal],
+  );
+
+  /** Pregunta al servidor el estado de las autorizaciones. Sin internet: null. */
+  const refrescarLegal = useCallback(async () => {
+    const token = tokenRef.current;
+    if (!token) return null;
+    try {
+      return await aplicarLegal(await llamar("/legal", { token }));
+    } catch {
+      return null;
+    }
+  }, [aplicarLegal]);
+
+  // El servidor rechazó la sincronización por falta de autorización
+  const alFaltaAutorizacion = useCallback(
+    (datos) => {
+      if (datos?.autorizacion !== "tratamiento") return;
+      ponerLegal({
+        sensibles: false,
+        autorizaciones: {},
+        eventos: [],
+        ...legalRef.current,
+        tratamiento: null,
+      });
+    },
+    [ponerLegal],
+  );
 
   const alBajar = useCallback((claves) => {
     setVersionDatos((v) => v + 1);
@@ -50,7 +122,10 @@ export function SesionProvider({ children }) {
     detenerSync();
     tokenRef.current = null;
     await borrarToken();
-    await AsyncStorage.removeItem(K_USUARIO_SESION);
+    await AsyncStorage.multiRemove([K_USUARIO_SESION, K_LEGAL]);
+    legalRef.current = null;
+    permitirSensibles(false);
+    setLegal(null);
     setUsuario(null);
     setEstado("sin_sesion");
   }, []);
@@ -58,11 +133,17 @@ export function SesionProvider({ children }) {
   const activar = useCallback(
     (token, u) => {
       tokenRef.current = token;
-      configurarSync({ token, usuarioId: u.id, alBajar, alExpirar: olvidarSesion });
+      configurarSync({
+        token,
+        usuarioId: u.id,
+        alBajar,
+        alExpirar: olvidarSesion,
+        alFaltaAutorizacion,
+      });
       setUsuario(u);
       setEstado("con_sesion");
     },
-    [alBajar, olvidarSesion],
+    [alBajar, olvidarSesion, alFaltaAutorizacion],
   );
 
   const sincronizarAhora = useCallback(async () => {
@@ -77,17 +158,24 @@ export function SesionProvider({ children }) {
   // internet) y se sincroniza en segundo plano.
   useEffect(() => {
     (async () => {
-      const [token, raw] = await Promise.all([leerToken(), AsyncStorage.getItem(K_USUARIO_SESION)]);
+      const [token, raw, rawLegal] = await Promise.all([
+        leerToken(),
+        AsyncStorage.getItem(K_USUARIO_SESION),
+        AsyncStorage.getItem(K_LEGAL),
+      ]);
       if (!token || !raw) return setEstado("sin_sesion");
+      // Lo guardado manda mientras llega la respuesta del servidor
+      if (rawLegal) ponerLegal({ autorizaciones: {}, eventos: [], ...JSON.parse(rawLegal) });
       activar(token, JSON.parse(raw));
       sincronizarAhora();
+      refrescarLegal();
       // Datos de la cuenta al día (ej: si ya tiene contraseña). Sin internet
       // no pasa nada: se queda con lo guardado.
       llamar("/auth/yo", { token })
         .then(({ usuario: u }) => guardarUsuario(u))
         .catch(() => {});
     })();
-  }, [activar, sincronizarAhora]);
+  }, [activar, sincronizarAhora, ponerLegal, refrescarLegal]);
 
   async function guardarUsuario(u) {
     await AsyncStorage.setItem(K_USUARIO_SESION, JSON.stringify(u));
@@ -118,19 +206,69 @@ export function SesionProvider({ children }) {
     await guardarToken(token);
     await AsyncStorage.setItem(K_USUARIO_SESION, JSON.stringify(u));
     activar(token, u);
+    // Primero las autorizaciones: sin la de tratamiento no se sincroniza
+    // (se pide en PantallaAutorizacion y se sincroniza al aceptar).
+    const l = await refrescarLegal();
     // La primera sincronización baja la nube antes de subir nada (ver
     // prepararCuenta en motor.js). Si falla por falta de internet, se
     // completa sola en la siguiente sincronización.
-    await sincronizarAhora();
+    if (l?.vigentes?.tratamiento !== false) await sincronizarAhora();
     await completarPerfil(u);
     reprogramarAlarmas().catch(() => {});
     reprogramarRecordatoriosHabitos();
     setVersionDatos((v) => v + 1);
   }
 
+  const necesitaAutorizacion = !!legal && legal.tratamiento !== POLITICA_VERSION;
+
   const valor = useMemo(
     () => ({
       estado,
+      legal,
+      /** Falta aceptar la Política de Tratamiento (o cambió de versión). */
+      necesitaAutorizacion,
+      refrescarLegal,
+      /**
+       * Acepta la política (y confirma la mayoría de edad) y decide sobre los
+       * datos sensibles. Después sincroniza.
+       */
+      async aceptarPolitica({ sensibles }) {
+        const token = tokenRef.current;
+        await llamar("/legal", {
+          metodo: "POST",
+          token,
+          cuerpo: { tipo: "tratamiento", otorgada: true, edad: true },
+        });
+        await aplicarLegal(
+          await llamar("/legal", {
+            metodo: "POST",
+            token,
+            cuerpo: { tipo: "sensibles", otorgada: !!sensibles },
+          }),
+        );
+        await sincronizarAhora();
+        setVersionDatos((v) => v + 1);
+      },
+      /** Da o retira la autorización de datos sensibles. Retirarla los borra de la nube. */
+      async cambiarSensibles(si) {
+        await aplicarLegal(
+          await llamar("/legal", {
+            metodo: "POST",
+            token: tokenRef.current,
+            cuerpo: { tipo: "sensibles", otorgada: !!si },
+          }),
+        );
+        if (si) await sincronizarAhora();
+      },
+      /** Cierra la sesión en todos los demás dispositivos; este sigue adentro. */
+      async cerrarOtrasSesiones() {
+        const { token, usuario: u } = await llamar("/auth/sesiones", {
+          metodo: "POST",
+          token: tokenRef.current,
+        });
+        await renovar(token, u);
+        await refrescarLegal();
+      },
       usuario,
       versionDatos,
       sincronizando,
@@ -141,9 +279,15 @@ export function SesionProvider({ children }) {
        * lanza un ErrorApi con `datos.pendiente` (llega un código al correo).
        */
       entrar: (email, password) => entrarCon("/auth/login", { email, password }),
-      /** Crea la cuenta y manda el código al correo. NO abre la sesión. */
-      registrarse: (nombre, email, password) =>
-        llamar("/auth/registro", { metodo: "POST", cuerpo: { nombre, email, password } }),
+      /**
+       * Crea la cuenta y manda el código al correo. NO abre la sesión.
+       * @param {{ politica: boolean, edad: boolean, sensibles: boolean }} acepta
+       */
+      registrarse: (nombre, email, password, acepta) =>
+        llamar("/auth/registro", {
+          metodo: "POST",
+          cuerpo: { nombre, email, password, acepta },
+        }),
       /** Confirma el correo con el código y abre la sesión. */
       verificarCorreo: (email, codigo) => entrarCon("/auth/verificar", { email, codigo }),
       /** Manda otro código: "verificar" (cuenta nueva) o "recuperar" (contraseña). */
@@ -239,7 +383,20 @@ export function SesionProvider({ children }) {
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [estado, usuario, versionDatos, sincronizando, ultimaSync, sincronizarAhora, olvidarSesion, activar],
+    [
+      estado,
+      usuario,
+      versionDatos,
+      sincronizando,
+      ultimaSync,
+      sincronizarAhora,
+      olvidarSesion,
+      activar,
+      legal,
+      necesitaAutorizacion,
+      refrescarLegal,
+      aplicarLegal,
+    ],
   );
 
   return <SesionContext.Provider value={valor}>{children}</SesionContext.Provider>;

@@ -343,6 +343,27 @@ Las rutas son nuevas en el servidor y la pantalla usa `expo-image-picker`,
 `expo-file-system` y `expo-sharing`, que el APK ya trae: basta con
 `npm run app:update` (OTA) después del deploy.
 
+### Privacidad y seguridad (Ley 1581 de 2012)
+
+La app pide la **autorización de tratamiento de datos** antes de sincronizar
+(casillas en el registro y, para las cuentas que ya existían o que entran con
+Google, la pantalla `PantallaAutorizacion`). Los **datos sensibles** (comida y
+bitácoras, y las fotos para la IA) son una autorización aparte y opcional: sin
+ella esas claves se quedan solo en el teléfono y la IA de fotos responde 403.
+Cada decisión queda en la tabla `autorizaciones` como prueba.
+
+**Más → Privacidad y seguridad** reúne los derechos del titular: ver qué autorizó
+y cuándo, retirar los datos sensibles (se borran de la nube al instante),
+exportar, reclamar, borrar la cuenta, ver la actividad de la cuenta y cerrar la
+sesión en los otros dispositivos.
+
+Protocolos (incidentes, consultas y reclamos, cambio de política, orden de
+despliegue) y pendientes antes de publicar: **[docs/SEGURIDAD.md](docs/SEGURIDAD.md)**.
+Pruebas: `npm run test:legal`.
+
+Para desplegar este cambio, el orden importa: `npm run db:migrar` →
+`npm run app:update` → `npm run api:deploy`.
+
 ## Desarrollo
 
 ```bash

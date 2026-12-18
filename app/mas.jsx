@@ -134,6 +134,13 @@ const GRUPOS = [
         titulo: "Perfil",
         sub: "Tus datos, tu foto y tu cuenta",
       },
+      {
+        ruta: "/seguridad",
+        icono: "shield-checkmark-outline",
+        titulo: "Privacidad y seguridad",
+        sub: "Tus autorizaciones, tus derechos y la actividad de tu cuenta",
+        nuevo: true,
+      },
     ],
   },
 ];

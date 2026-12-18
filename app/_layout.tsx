@@ -6,6 +6,7 @@ import { ActivityIndicator, TouchableOpacity, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AvisosJuego } from "../src/components/juego/AvisosJuego";
 import { BloqueoApp } from "../src/components/BloqueoApp";
+import { PantallaAutorizacion } from "../src/components/PantallaAutorizacion";
 import { PantallaCuenta } from "../src/components/PantallaCuenta";
 import { colors } from "../src/constants/colors";
 import { useNotificationObserver } from "../src/hooks/useNotificationObserver";
@@ -49,6 +50,7 @@ const OCULTAS = [
   { name: "armario", title: "Armario", atras: true },
   { name: "cortes", title: "Cortes de pelo", atras: true },
   { name: "perfil", title: "Perfil", atras: true },
+  { name: "seguridad", title: "Privacidad y seguridad", atras: true },
   { name: "racha", title: "Racha", atras: true },
   { name: "entreno", title: "Entreno en curso", atras: false },
   // Vuelta de Google Calendar: se va sola al calendario
@@ -70,7 +72,7 @@ export default function RootLayout() {
 // Sin cuenta no hay app: primero iniciar sesión (o crearla). Con sesión
 // guardada se entra directo, aunque no haya internet.
 function SegunSesion() {
-  const { estado } = useSesion();
+  const { estado, necesitaAutorizacion } = useSesion();
   if (estado === "cargando") {
     return (
       <View
@@ -85,9 +87,11 @@ function SegunSesion() {
     );
   }
   if (estado === "sin_sesion") return <PantallaCuenta />;
+  // Sin autorización de datos (Ley 1581) no se entra a la app: se pide
+  // primero. Va dentro del bloqueo con huella, para que nadie más la acepte.
   return (
     <BloqueoApp>
-      <AppPrincipal />
+      {necesitaAutorizacion ? <PantallaAutorizacion /> : <AppPrincipal />}
     </BloqueoApp>
   );
 }

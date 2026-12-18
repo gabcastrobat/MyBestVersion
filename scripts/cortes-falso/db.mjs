@@ -1,8 +1,17 @@
-// Base en memoria: solo las consultas de auth.usuarioDe y usoIa.ts
-export const db = { usuario: null, usos: 0, imagenes: 0, sinColumna: false };
+// Base en memoria: solo las consultas de auth.usuarioDe, usoIa.ts y las
+// autorizaciones de datos (legal.ts)
+import { POLITICA_VERSION } from "../../src/utils/legal.js";
+// sinSensibles: la cuenta no autorizó datos sensibles (fotos de la cara)
+export const db = { usuario: null, usos: 0, imagenes: 0, sinColumna: false, sinSensibles: false };
 const responder = (q, v) => {
   q = q.replace(/\s+/g, " ").trim();
   if (q.startsWith("select id, email, nombre")) return db.usuario && v[0] === db.usuario.id ? [{ ...db.usuario }] : [];
+  if (q.startsWith("select tipo, otorgada, version, creado_en from autorizaciones")) {
+    return [
+      { tipo: "tratamiento", otorgada: true, version: POLITICA_VERSION, creado_en: "1" },
+      { tipo: "sensibles", otorgada: !db.sinSensibles, version: POLITICA_VERSION, creado_en: "2" },
+    ];
+  }
   if (q.startsWith("select usos from uso_ia")) return [{ usos: db.usos }];
   if (q.startsWith("select imagenes from uso_ia")) {
     if (db.sinColumna) throw Object.assign(new Error("column does not exist"), { code: "42703" });

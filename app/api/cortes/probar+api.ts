@@ -1,5 +1,7 @@
+import { json } from "../../../src/server/http";
 import { error, noAutorizado, usuarioDe } from "../../../src/server/auth";
 import { probarCorte } from "../../../src/server/cortes";
+import { faltaAutorizacion, tieneAutorizacion } from "../../../src/server/legal";
 import { ErrorIA } from "../../../src/server/gemini";
 import {
   contarImagen,
@@ -20,6 +22,8 @@ const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 export async function POST(request: Request) {
   const usuario = await usuarioDe(request);
   if (!usuario) return noAutorizado();
+  // Salud (comidas) y fotos de la cara: datos sensibles, art. 6 Ley 1581
+  if (!(await tieneAutorizacion(usuario.id, "sensibles"))) return faltaAutorizacion("sensibles");
 
   let body: { imagen?: unknown; corte?: unknown; detalle?: unknown };
   try {
@@ -56,7 +60,7 @@ export async function POST(request: Request) {
       );
     const resultado = await probarCorte({ imagen, corte, detalle: detalle || undefined });
     await contarImagen(usuario.id);
-    return Response.json({
+    return json({
       ...resultado,
       restantes: Math.max(0, LIMITE_DIARIO_IMAGENES - hechas - 1),
     });

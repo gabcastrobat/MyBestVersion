@@ -12,6 +12,7 @@ import {
 } from "../../../src/server/auth";
 import { comprobarCodigo, mensajeCodigoMalo } from "../../../src/server/codigos";
 import { sql } from "../../../src/server/db";
+import { anotarEvento } from "../../../src/server/legal";
 import { revisarPassword } from "../../../src/server/passwords";
 
 // POST /api/auth/restablecer  { email, codigo, nueva } → { token, usuario }
@@ -44,5 +45,6 @@ export async function POST(request: Request) {
   await limpiarFallos(email);
 
   const usuario = await guardarPassword(fila.id, await hashPassword(body!.nueva as string));
+  await anotarEvento(fila.id, "password_restablecida", ip);
   return respuestaSesion(usuario);
 }

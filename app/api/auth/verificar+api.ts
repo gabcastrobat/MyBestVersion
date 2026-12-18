@@ -11,6 +11,7 @@ import {
 } from "../../../src/server/auth";
 import { comprobarCodigo, mensajeCodigoMalo } from "../../../src/server/codigos";
 import { sql } from "../../../src/server/db";
+import { anotarEvento } from "../../../src/server/legal";
 
 // POST /api/auth/verificar  { email, codigo } → { token, usuario }
 // Confirma el correo con el código que llegó al registrarse y abre la sesión.
@@ -34,5 +35,6 @@ export async function POST(request: Request) {
     returning id, email, nombre, password_hash
   `) as { id: string; email: string; nombre: string; password_hash: string | null }[];
   if (!filas[0]) return error(mensajeCodigoMalo, 400);
+  await anotarEvento(filas[0].id, "login", ip);
   return respuestaSesion(publico(filas[0]));
 }

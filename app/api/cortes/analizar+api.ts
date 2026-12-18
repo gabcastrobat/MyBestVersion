@@ -1,5 +1,7 @@
+import { json } from "../../../src/server/http";
 import { error, noAutorizado, usuarioDe } from "../../../src/server/auth";
 import { analizarRostro, PREFERENCIAS, type Preferencia } from "../../../src/server/cortes";
+import { faltaAutorizacion, tieneAutorizacion } from "../../../src/server/legal";
 import { ErrorIA } from "../../../src/server/gemini";
 import { contarUso, LIMITE_DIARIO_IA, usosDeHoy } from "../../../src/server/usoIa";
 
@@ -15,6 +17,8 @@ const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 export async function POST(request: Request) {
   const usuario = await usuarioDe(request);
   if (!usuario) return noAutorizado();
+  // Salud (comidas) y fotos de la cara: datos sensibles, art. 6 Ley 1581
+  if (!(await tieneAutorizacion(usuario.id, "sensibles"))) return faltaAutorizacion("sensibles");
 
   let body: { imagen?: unknown; preferencia?: unknown };
   try {
@@ -40,7 +44,7 @@ export async function POST(request: Request) {
     const resultado = await analizarRostro({ imagen, preferencia });
     // Si la IA falla (lanza) no se cobra el intento
     await contarUso(usuario.id);
-    return Response.json(resultado);
+    return json(resultado);
   } catch (e) {
     if (e instanceof ErrorIA) return error(e.message, e.status);
     console.log("Error analizando rostro:", e);

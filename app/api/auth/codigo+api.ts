@@ -1,3 +1,4 @@
+import { json } from "../../../src/server/http";
 import { error, ipDe, normalizarEmail } from "../../../src/server/auth";
 import { enviarCodigo, mensajeEspera } from "../../../src/server/codigos";
 import { ErrorCorreo } from "../../../src/server/correo";
@@ -31,5 +32,5 @@ export async function POST(request: Request) {
       throw e;
     }
   }
-  return Response.json({ ok: true });
+  return json({ ok: true });
 }

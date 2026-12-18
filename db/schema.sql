@@ -123,3 +123,39 @@ CREATE TABLE IF NOT EXISTS google_eventos (
   fecha      text    NOT NULL DEFAULT '',
   PRIMARY KEY (usuario_id, tarea_id)
 );
+
+-- ─── Protección de datos (Ley 1581 de 2012) y seguridad de la cuenta ─────
+-- Ver docs/SEGURIDAD.md y src/utils/legal.js.
+
+-- Prueba de la autorización (art. 9 y art. 17 lit. b): cada vez que alguien
+-- acepta o retira una autorización queda una fila NUEVA. Nunca se editan.
+--   tipo: 'tratamiento' (obligatoria) | 'sensibles' (opcional: salud y diario)
+--   version: versión de la Política de Tratamiento que vio la persona
+CREATE TABLE IF NOT EXISTS autorizaciones (
+  id         bigserial   PRIMARY KEY,
+  usuario_id uuid        NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  tipo       text        NOT NULL CHECK (tipo IN ('tratamiento', 'sensibles')),
+  otorgada   boolean     NOT NULL,
+  version    text        NOT NULL,
+  medio      text        NOT NULL DEFAULT 'app',
+  ip         text        NOT NULL DEFAULT '',
+  creado_en  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS autorizaciones_usuario ON autorizaciones (usuario_id, creado_en);
+
+-- "Cerrar sesión en todos los dispositivos": los tokens emitidos antes de
+-- este momento dejan de valer (igual que al cambiar la contraseña, pero
+-- sirve también para las cuentas que entran solo con Google).
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS sesiones_desde timestamptz;
+
+-- Actividad de la cuenta (inicios de sesión, cambios de contraseña...) que
+-- la persona ve en Privacidad y seguridad para notar accesos ajenos. Se
+-- guarda 90 días (DIAS_EVENTOS) y se borra con la cuenta.
+CREATE TABLE IF NOT EXISTS eventos_cuenta (
+  id         bigserial   PRIMARY KEY,
+  usuario_id uuid        NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  tipo       text        NOT NULL,
+  ip         text        NOT NULL DEFAULT '',
+  creado_en  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS eventos_cuenta_usuario ON eventos_cuenta (usuario_id, creado_en);

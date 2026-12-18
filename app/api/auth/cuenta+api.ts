@@ -1,3 +1,4 @@
+import { json } from "../../../src/server/http";
 import { error, ipDe, noAutorizado, passwordCorrecta, usuarioDe } from "../../../src/server/auth";
 import { comprobarCodigo, enviarCodigo, mensajeCodigoMalo, mensajeEspera } from "../../../src/server/codigos";
 import { ErrorCorreo } from "../../../src/server/correo";
@@ -17,7 +18,7 @@ export async function POST(request: Request) {
     if (e instanceof ErrorCorreo) return error(e.message, 503);
     throw e;
   }
-  return Response.json({ ok: true });
+  return json({ ok: true });
 }
 
 // DELETE /api/auth/cuenta { password } o { codigo } → { ok: true }
@@ -45,5 +46,5 @@ export async function DELETE(request: Request) {
   await sql()`delete from intentos_login where email = ${email}`;
   await sql()`delete from codigos_email where email = ${email}`;
   await sql()`delete from usuarios where id = ${usuario.id}`;
-  return Response.json({ ok: true });
+  return json({ ok: true });
 }
