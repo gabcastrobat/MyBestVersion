@@ -519,3 +519,6 @@ const styles = StyleSheet.create({
   inputTexto: { flex: 1, minHeight: 240, color: colors.text, fontSize: 16, lineHeight: 24 },
   error: { color: colors.danger, fontSize: 13 },
 });
+
+// Si esta pantalla revienta se ve un aviso con "Reintentar" en vez de cerrarse la app
+export { ErrorBoundary } from "../src/components/PantallaError";

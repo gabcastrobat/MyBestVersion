@@ -588,3 +588,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
 });
+
+// Si esta pantalla revienta se ve un aviso con "Reintentar" en vez de cerrarse la app
+export { ErrorBoundary } from "../src/components/PantallaError";

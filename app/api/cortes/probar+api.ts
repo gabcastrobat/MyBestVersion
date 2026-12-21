@@ -1,18 +1,24 @@
 import { json } from "../../../src/server/http";
 import { error, noAutorizado, usuarioDe } from "../../../src/server/auth";
-import { probarCorte } from "../../../src/server/cortes";
+import { fotosIaActivas, probarCorte } from "../../../src/server/cortes";
 import { faltaAutorizacion, tieneAutorizacion } from "../../../src/server/legal";
 import { ErrorIA } from "../../../src/server/gemini";
 import {
-  contarImagen,
-  imagenesDeHoy,
+  conUsoReservado,
+  devolverImagen,
   LIMITE_DIARIO_IMAGENES,
+  reservarImagen,
 } from "../../../src/server/usoIa";
 
 // POST /api/cortes/probar { imagen: base64 JPEG, corte: string, detalle?: string }
 //   → { imagen: base64, mime: "image/png" | "image/jpeg", restantes: number }
 // Tope propio de imágenes al día (generar cuesta mucho más que analizar).
 // Ni la foto ni el resultado se guardan en el servidor.
+//
+// APAGADA por defecto: la app ya no la usa (arma un prompt para pegar en
+// Gemini) y los modelos de imágenes no tienen capa gratis. Para prenderla,
+// activa la facturación del proyecto en AI Studio y pon CORTES_FOTOS_IA=1 en
+// el servidor (EAS → production).
 
 const MAX_IMAGEN = 2_000_000;
 const MAX_CORTE = 120;
@@ -20,6 +26,9 @@ const MAX_DETALLE = 300;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
 export async function POST(request: Request) {
+  if (!fotosIaActivas()) {
+    return error("El probador de fotos con IA está apagado en el servidor.", 503);
+  }
   const usuario = await usuarioDe(request);
   if (!usuario) return noAutorizado();
   // Salud (comidas) y fotos de la cara: datos sensibles, art. 6 Ley 1581
@@ -52,17 +61,20 @@ export async function POST(request: Request) {
     return error(`Describe el corte en menos de ${MAX_CORTE} letras.`, 400);
 
   try {
-    const hechas = await imagenesDeHoy(usuario.id);
-    if (hechas >= LIMITE_DIARIO_IMAGENES)
+    const hechas = await reservarImagen(usuario.id);
+    if (hechas === null)
       return error(
         `Llegaste al límite de ${LIMITE_DIARIO_IMAGENES} pruebas de corte por hoy. Mañana puedes seguir.`,
         429,
       );
-    const resultado = await probarCorte({ imagen, corte, detalle: detalle || undefined });
-    await contarImagen(usuario.id);
+    // Si la IA falla (lanza) la imagen se devuelve: no se cobra el intento
+    const resultado = await conUsoReservado(
+      () => devolverImagen(usuario.id),
+      () => probarCorte({ imagen, corte, detalle: detalle || undefined }),
+    );
     return json({
       ...resultado,
-      restantes: Math.max(0, LIMITE_DIARIO_IMAGENES - hechas - 1),
+      restantes: Math.max(0, LIMITE_DIARIO_IMAGENES - hechas),
     });
   } catch (e) {
     if (e instanceof ErrorIA) return error(e.message, e.status);

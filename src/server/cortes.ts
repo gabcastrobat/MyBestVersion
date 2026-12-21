@@ -2,6 +2,7 @@
 //   1. analizarRostro: lee la selfie → forma de la cara, rasgos, cabello y
 //      cortes que le favorecen (y cuáles evitar), con el porqué.
 //   2. probarCorte: edita la selfie cambiando SOLO el pelo por el corte pedido.
+//      APAGADO salvo CORTES_FOTOS_IA=1 (ver app/api/cortes/probar+api.ts).
 
 import { editarImagen, pedirJson } from "./gemini";
 
@@ -179,6 +180,12 @@ export function instruccionCorte(corte: string, detalle?: string) {
     .filter(Boolean)
     .join("\n");
 }
+
+/**
+ * ¿Está prendido el probador de fotos? Los modelos de imágenes de Gemini no
+ * tienen capa gratis: se prende a mano al activar la facturación.
+ */
+export const fotosIaActivas = () => process.env.CORTES_FOTOS_IA === "1";
 
 /** Genera la foto con el corte. Devuelve la imagen en base64 y su tipo. */
 export function probarCorte({

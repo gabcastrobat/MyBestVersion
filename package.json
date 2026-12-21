@@ -9,6 +9,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
+    "test": "npm run test:juego && npm run test:tareas && npm run test:calendario && npm run test:racha && npm run test:hora && npm run test:widgets && npm run test:auth && npm run test:billetera && npm run test:ics && npm run test:cortes && npm run test:legal && npm run test:google && npm run test:api && npm run test:armario",
     "test:juego": "node scripts/probar-juego.mjs",
     "test:tareas": "node scripts/probar-tareas.mjs",
     "test:calendario": "node scripts/probar-calendario.mjs",
@@ -21,6 +22,8 @@
     "test:cortes": "node --experimental-transform-types --no-warnings --import ./scripts/cortes-falso/registrar.mjs scripts/probar-cortes.mjs",
     "test:legal": "node --experimental-transform-types --no-warnings --import ./scripts/legal-falso/registrar.mjs scripts/probar-legal.mjs",
     "test:google": "node scripts/probar-google-tareas.mjs && node --import ./scripts/google-falso/registrar.mjs scripts/probar-google-servidor.mjs",
+    "test:api": "node --no-warnings scripts/probar-api.mjs",
+    "test:armario": "node scripts/probar-motor.mjs",
     "db:migrar": "node --env-file=.env.local scripts/migrar.mjs",
     "api:deploy": "expo export --platform web && eas deploy --prod --environment production",
     "app:update": "node scripts/publicar-ota.mjs"

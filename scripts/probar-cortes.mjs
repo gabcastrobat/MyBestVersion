@@ -7,7 +7,7 @@ process.env.GEMINI_API_KEY = "clave-falsa";
 const { crearToken } = await import("../src/server/auth.ts");
 const { POST: analizar } = await import("../app/api/cortes/analizar+api.ts");
 const { POST: probar } = await import("../app/api/cortes/probar+api.ts");
-const { LIMITE_DIARIO_IMAGENES } = await import("../src/server/usoIa.ts");
+const { LIMITE_DIARIO_IA, LIMITE_DIARIO_IMAGENES } = await import("../src/server/usoIa.ts");
 
 // Gemini falso: guarda cada llamada y responde lo que diga `gemini.respuesta`
 const gemini = { llamadas: [], respuesta: null };
@@ -87,6 +87,36 @@ await prueba("analizar: sin cara → esRostro false con el motivo, forma inváli
   assert.equal(a.problemaFoto, "Hay dos personas");
   assert.equal(a.forma, null);
 });
+
+await prueba("analizar: si Gemini falla, el uso se devuelve", async () => {
+  gemini.respuesta = [500, { error: { message: "se cayó" } }];
+  const antes = db.usos;
+  const r = await pedir(analizar, { imagen: FOTO });
+  assert.equal(r.status, 502);
+  assert.equal(db.usos, antes, "no se cobra el intento fallido");
+});
+
+await prueba("tope diario: 5 pedidos a la vez con 1 cupo → pasa 1 solo", async () => {
+  gemini.respuesta = textoJson({ esRostro: true, problemaFoto: "", forma: "ovalado", rasgos: [], cabello: "", recomendados: [], evitar: [], consejo: "" });
+  db.usos = LIMITE_DIARIO_IA - 1;
+  const estados = (await Promise.all(Array.from({ length: 5 }, () => pedir(analizar, { imagen: FOTO })))).map((r) => r.status);
+  assert.deepEqual(estados.sort(), [200, 429, 429, 429, 429]);
+  assert.equal(db.usos, LIMITE_DIARIO_IA);
+  assert.equal(gemini.llamadas.length, 1, "solo el que reservó llama a Gemini");
+  db.usos = 0;
+});
+
+await prueba("probar: apagado por defecto → 503 sin llamar a Gemini ni cobrar", async () => {
+  const antes = db.imagenes;
+  const r = await pedir(probar, { imagen: FOTO, corte: "Bob" });
+  assert.equal(r.status, 503);
+  assert.match((await r.json()).error, /apagado/);
+  assert.equal(gemini.llamadas.length, 0);
+  assert.equal(db.imagenes, antes);
+});
+
+// De aquí en adelante, con el probador prendido (facturación activa)
+process.env.CORTES_FOTOS_IA = "1";
 
 await prueba("probar: sin corte → 400", async () => {
   const r = await pedir(probar, { imagen: FOTO, corte: "   " });

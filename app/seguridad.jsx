@@ -326,3 +326,6 @@ const styles = StyleSheet.create({
   eventoDetalle: { ...tipo.pie, color: colors.textMuted, marginTop: 2 },
   pie: { ...tipo.pie, color: colors.textMuted, lineHeight: 17, marginHorizontal: espacio.xs },
 });
+
+// Si esta pantalla revienta se ve un aviso con "Reintentar" en vez de cerrarse la app
+export { ErrorBoundary } from "../src/components/PantallaError";

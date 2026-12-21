@@ -3,7 +3,12 @@ import { error, noAutorizado, usuarioDe } from "../../../src/server/auth";
 import { analizarRostro, PREFERENCIAS, type Preferencia } from "../../../src/server/cortes";
 import { faltaAutorizacion, tieneAutorizacion } from "../../../src/server/legal";
 import { ErrorIA } from "../../../src/server/gemini";
-import { contarUso, LIMITE_DIARIO_IA, usosDeHoy } from "../../../src/server/usoIa";
+import {
+  conUsoReservado,
+  devolverUso,
+  LIMITE_DIARIO_IA,
+  reservarUso,
+} from "../../../src/server/usoIa";
 
 // POST /api/cortes/analizar { imagen: base64 JPEG, preferencia?: "corto"|"medio"|"largo" }
 //   → { esRostro, problemaFoto, forma, explicacionForma, rasgos, cabello,
@@ -39,11 +44,13 @@ export async function POST(request: Request) {
     : undefined;
 
   try {
-    if ((await usosDeHoy(usuario.id)) >= LIMITE_DIARIO_IA)
+    if ((await reservarUso(usuario.id)) === null)
       return error(`Llegaste al límite de ${LIMITE_DIARIO_IA} usos de IA por hoy.`, 429);
-    const resultado = await analizarRostro({ imagen, preferencia });
-    // Si la IA falla (lanza) no se cobra el intento
-    await contarUso(usuario.id);
+    // Si la IA falla (lanza) el uso se devuelve: no se cobra el intento
+    const resultado = await conUsoReservado(
+      () => devolverUso(usuario.id),
+      () => analizarRostro({ imagen, preferencia }),
+    );
     return json(resultado);
   } catch (e) {
     if (e instanceof ErrorIA) return error(e.message, e.status);

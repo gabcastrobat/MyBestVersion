@@ -21,7 +21,7 @@ dispositivo con AsyncStorage.
 | Perfil   | Nombre, teléfono y foto; cuenta: sincronizar, cambiar contraseña, bloqueo con huella, exportar tus datos (JSON), cerrar sesión y borrar la cuenta |
 | Mi plan  | Victorias rápidas, resumen de la semana con IA y revisión semanal (acceso desde Más) |
 | Comida   | Estilo BitePal: calorías y macros con foto o texto (IA), agua, ayuno intermitente, peso, metas calculadas y el cuy como compañero (acceso desde Más) |
-| Cortes de pelo | Selfie → la IA lee la forma de tu cara y tu tipo de pelo, recomienda cortes (y cuáles evitar) y genera una foto tuya con el corte que elijas o escribas; antes/después manteniendo presionado (desde Más) |
+| Cortes de pelo | Selfie → la IA lee la forma de tu cara y tu tipo de pelo, recomienda cortes (y cuáles evitar) y arma un prompt con el corte para pegarlo en la app de Gemini junto con tu selfie (desde Más) |
 | Personaje | Gamificación estilo Habitica: nivel, XP, oro, vida, tienda de recompensas propias y logros (desde Más o la tarjeta de Hoy) |
 
 ## Arquitectura
@@ -284,7 +284,10 @@ src/juego/reglas.js, logros.js   →  src/storage/personaje.js  →  usePersonaj
 
 - Todo en la clave `comida` (`src/storage/comida.js`); las fotos NO se guardan.
 - Cuota diaria por usuario según la hora de Colombia (`src/server/usoIa.ts`,
-  compartida con el resumen semanal); solo cuentan los usos que salieron bien.
+  compartida con el resumen semanal y el análisis de rostro); solo cuentan los
+  usos que salieron bien. El uso se **reserva antes** de llamar a Gemini (una
+  sola consulta que suma 1 solo si queda cupo) y se devuelve si la IA falla:
+  así varios pedidos a la vez no pueden pasarse del tope.
 - **Resumen semanal** (Mi plan): la app arma los números de los últimos 7 días
   (`src/resumen/semana.js`: hábitos hechos vs meta, tareas, enfoque, comida,
   agua, gastos vs la semana anterior, ánimo, jefe) y `POST /api/resumen/semana`
@@ -318,11 +321,15 @@ Pantalla `app/cortes.jsx` (desde Más → Cuerpo).
    pelo, 5 cortes recomendados con el porqué y un `detalle` para el generador,
    cortes a evitar y un consejo. Se puede filtrar por largo (corto/medio/largo).
    Cuenta en el tope diario de IA de siempre.
-3. `POST /api/cortes/probar` (`probarCorte`): manda la selfie + el corte al
+3. Cada corte arma un **prompt** (`src/cortes/prompt.js`) para pegarlo en la app
+   de Gemini junto con la selfie: los modelos de imágenes no tienen capa gratis.
+4. `POST /api/cortes/probar` (`probarCorte`) genera la foto en el servidor con el
    **modelo de imágenes**, que edita SOLO el pelo (misma cara, ropa, fondo y luz).
+   **Está apagada** (responde 503) mientras no pongas `CORTES_FOTOS_IA=1` en el
+   servidor: actívala solo si activas la facturación de Gemini.
    Tiene su propio tope: `LIMITE_DIARIO_IMAGENES` (8 al día) en la columna
    `uso_ia.imagenes` → **hay que correr `npm run db:migrar`** una vez.
-4. Las pruebas se guardan **solo en el teléfono** (`documentos/cortes/` + clave
+5. Las pruebas se guardan **solo en el teléfono** (`documentos/cortes/` + clave
    local `cortes`, `src/cortes/guardado.js`): nunca se sincronizan y se borran al
    cerrar sesión. El servidor no guarda ni la selfie ni el resultado.
 
@@ -374,6 +381,17 @@ npx expo start
 
 En desarrollo las rutas `/api` las sirve el mismo `expo start`, así que el
 celular y la tablet conectados al servidor de desarrollo ya usan Neon.
+
+### Revisar antes de subir
+
+```bash
+npx eslint .        # lint
+npx tsc --noEmit    # tipos
+npm test            # todas las pruebas (Gemini, Neon y Google falsos: sin secretos)
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) corre lo mismo en cada PR y en cada
+push a `main`. Si se pone en rojo, no mezcles hasta arreglarlo.
 
 ## Desplegar el backend (EAS Hosting)
 

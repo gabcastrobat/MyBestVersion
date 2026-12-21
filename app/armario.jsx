@@ -126,3 +126,6 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   tabs: { paddingTop: 8, paddingBottom: 6 },
 });
+
+// Si esta pantalla revienta se ve un aviso con "Reintentar" en vez de cerrarse la app
+export { ErrorBoundary } from "../src/components/PantallaError";

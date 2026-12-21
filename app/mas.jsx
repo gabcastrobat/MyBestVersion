@@ -260,3 +260,6 @@ const styles = StyleSheet.create({
   nuevoTexto: { color: colors.onAccent, fontSize: 9, fontWeight: "800", letterSpacing: 0.5 },
   sub: { ...tipo.pie, color: colors.textSecondary, marginTop: 2 },
 });
+
+// Si esta pantalla revienta se ve un aviso con "Reintentar" en vez de cerrarse la app
+export { ErrorBoundary } from "../src/components/PantallaError";

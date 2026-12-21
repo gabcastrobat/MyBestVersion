@@ -391,3 +391,6 @@ const styles = StyleSheet.create({
   },
   fabTexto: { color: colors.onPrimary, fontWeight: "700", fontSize: 15 },
 });
+
+// Si esta pantalla revienta se ve un aviso con "Reintentar" en vez de cerrarse la app
+export { ErrorBoundary } from "../src/components/PantallaError";

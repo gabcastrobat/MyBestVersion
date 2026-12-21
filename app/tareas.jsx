@@ -820,3 +820,6 @@ const styles = StyleSheet.create({
   switchTexto: { flex: 1, color: colors.text, fontSize: 14 },
   textoAviso: { color: colors.textMuted, fontSize: 12, marginBottom: 12 },
 });
+
+// Si esta pantalla revienta se ve un aviso con "Reintentar" en vez de cerrarse la app
+export { ErrorBoundary } from "../src/components/PantallaError";

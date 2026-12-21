@@ -1,0 +1,37 @@
+# Revisa cada PR (y cada push a main): lint, tipos y todas las pruebas.
+# Si algo se rompe, el check se pone en rojo ANTES de mezclar y desplegar.
+# Las pruebas usan Gemini, Neon y Google falsos: no necesitan secretos.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Un push nuevo al mismo PR cancela la revisión vieja
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          # 22: test:cortes y test:legal usan --experimental-transform-types
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Lint
+        run: npx eslint .
+      - name: Tipos (TypeScript)
+        run: npx tsc --noEmit
+      - name: Pruebas
+        run: npm test

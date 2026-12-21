@@ -583,3 +583,6 @@ const styles = StyleSheet.create({
   completada: { textDecorationLine: "line-through", color: colors.textMuted },
   meta: { ...tipo.pie, color: colors.textSecondary, marginTop: 3 },
 });
+
+// Si esta pantalla revienta se ve un aviso con "Reintentar" en vez de cerrarse la app
+export { ErrorBoundary } from "../src/components/PantallaError";

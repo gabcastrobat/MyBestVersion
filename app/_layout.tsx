@@ -19,6 +19,11 @@ import { reprogramarRecordatoriosFijos } from "../src/storage/recordatoriosFijos
 import { reprogramarOrganizar } from "../src/storage/recordatoriosOrganizar";
 import { SesionProvider, useSesion, useVersionDatos } from "../src/sync/sesion";
 
+// Red de seguridad: si algo revienta fuera de una pantalla (o en una que no
+// tiene el suyo), se ve un aviso con "Reintentar" en vez de cerrarse la app.
+// Cada pantalla de app/ exporta el mismo, así el error se queda en ella.
+export { ErrorBoundary } from "../src/components/PantallaError";
+
 // Las 5 pestañas visibles, en el orden en que aparecen en la barra.
 // Lo demás (Mi día, Listas, Bitácoras, Comida, Personaje, Plan, Gym, Alarmas, Gastos, Armario, Cortes,
 // Perfil) se llega desde "Más" (Personaje también desde la tarjeta de Hoy).
