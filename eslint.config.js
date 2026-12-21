@@ -7,4 +7,18 @@ module.exports = defineConfig([
   {
     ignores: ['dist/*'],
   },
+  {
+    // Las pruebas y herramientas de scripts/ corren en Node, no en la app
+    files: ['scripts/**'],
+    languageOptions: {
+      globals: {
+        Buffer: 'readonly',
+        __dirname: 'readonly',
+        __filename: 'readonly',
+        process: 'readonly',
+        require: 'readonly',
+        module: 'writable',
+      },
+    },
+  },
 ]);

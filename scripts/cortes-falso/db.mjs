@@ -12,13 +12,18 @@ const responder = (q, v) => {
       { tipo: "sensibles", otorgada: !db.sinSensibles, version: POLITICA_VERSION, creado_en: "2" },
     ];
   }
-  if (q.startsWith("select usos from uso_ia")) return [{ usos: db.usos }];
-  if (q.startsWith("select imagenes from uso_ia")) {
-    if (db.sinColumna) throw Object.assign(new Error("column does not exist"), { code: "42703" });
-    return [{ imagenes: db.imagenes }];
+  // usoIa.reservar: suma 1 solo si queda cupo (v[1] = límite) y devuelve el total
+  const reserva = /^insert into uso_ia \(usuario_id, fecha, (usos|imagenes)\)/.exec(q);
+  if (reserva) {
+    const col = reserva[1];
+    if (col === "imagenes" && db.sinColumna) throw Object.assign(new Error("column does not exist"), { code: "42703" });
+    if (db[col] >= v[1]) return [];
+    db[col]++;
+    return [{ n: db[col] }];
   }
-  if (q.startsWith("insert into uso_ia (usuario_id, fecha, usos, imagenes)")) { db.imagenes++; return []; }
-  if (q.startsWith("insert into uso_ia")) { db.usos++; return []; }
+  // usoIa.devolver
+  const devolucion = /^update uso_ia set (usos|imagenes) = greatest/.exec(q);
+  if (devolucion) { db[devolucion[1]] = Math.max(0, db[devolucion[1]] - 1); return []; }
   throw new Error("Consulta no esperada: " + q);
 };
 export function sql() {

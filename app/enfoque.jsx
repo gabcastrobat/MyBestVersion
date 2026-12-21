@@ -362,3 +362,6 @@ const styles = StyleSheet.create({
   hoyVacio: { ...tipo.cuerpo, color: colors.textSecondary },
   hoyItem: { ...tipo.cuerpo, color: colors.textSecondary, marginTop: 4 },
 });
+
+// Si esta pantalla revienta se ve un aviso con "Reintentar" en vez de cerrarse la app
+export { ErrorBoundary } from "../src/components/PantallaError";

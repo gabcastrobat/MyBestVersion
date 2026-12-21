@@ -358,3 +358,6 @@ const styles = StyleSheet.create({
   },
   ultimaNota: { color: colors.textMuted, fontSize: 12, lineHeight: 18 },
 });
+
+// Si esta pantalla revienta se ve un aviso con "Reintentar" en vez de cerrarse la app
+export { ErrorBoundary } from "../src/components/PantallaError";

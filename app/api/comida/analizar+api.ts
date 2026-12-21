@@ -2,7 +2,12 @@ import { json } from "../../../src/server/http";
 import { error, noAutorizado, usuarioDe } from "../../../src/server/auth";
 import { faltaAutorizacion, tieneAutorizacion } from "../../../src/server/legal";
 import { analizarComida, ErrorIA } from "../../../src/server/gemini";
-import { contarUso, LIMITE_DIARIO_IA as LIMITE_DIARIO, usosDeHoy } from "../../../src/server/usoIa";
+import {
+  conUsoReservado,
+  devolverUso,
+  LIMITE_DIARIO_IA as LIMITE_DIARIO,
+  reservarUso,
+} from "../../../src/server/usoIa";
 
 // POST /api/comida/analizar { imagen?: base64 JPEG, texto?: string }
 //   → { esComida, nombre, items: [{ nombre, porcion, calorias, proteina, carbohidratos, grasa }], nota }
@@ -41,15 +46,17 @@ export async function POST(request: Request) {
     return error(`Describe la comida en menos de ${MAX_TEXTO} letras.`, 400);
 
   try {
-    if ((await usosDeHoy(usuario.id)) >= LIMITE_DIARIO) {
+    if ((await reservarUso(usuario.id)) === null) {
       return error(
         `Llegaste al límite de ${LIMITE_DIARIO} análisis por hoy. Puedes registrar la comida a mano.`,
         429,
       );
     }
-    const resultado = await analizarComida({ imagen, texto });
-    // Si la IA falla (lanza) no se cobra el intento
-    await contarUso(usuario.id);
+    // Si la IA falla (lanza) el uso se devuelve: no se cobra el intento
+    const resultado = await conUsoReservado(
+      () => devolverUso(usuario.id),
+      () => analizarComida({ imagen, texto }),
+    );
     return json(resultado);
   } catch (e) {
     if (e instanceof ErrorIA) return error(e.message, e.status);

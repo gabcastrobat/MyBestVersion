@@ -1,4 +1,4 @@
-import { llamar } from "../sync/api";
+import { ESPERA_LARGA_MS, llamar } from "../sync/api";
 import { leerToken } from "../sync/token";
 
 // Cliente del análisis con IA (la llamada a Gemini la hace el servidor,
@@ -47,5 +47,6 @@ export async function analizar({ uri, texto }) {
     metodo: "POST",
     token,
     cuerpo: { imagen, texto: texto?.trim() || undefined },
+    espera: ESPERA_LARGA_MS,
   });
 }

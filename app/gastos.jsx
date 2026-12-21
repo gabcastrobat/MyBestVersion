@@ -59,3 +59,6 @@ const styles = StyleSheet.create({
   subrayado: { height: 3, width: "60%", borderRadius: 2, marginTop: espacio.sm },
   subrayadoActivo: { backgroundColor: colors.accent },
 });
+
+// Si esta pantalla revienta se ve un aviso con "Reintentar" en vez de cerrarse la app
+export { ErrorBoundary } from "../src/components/PantallaError";

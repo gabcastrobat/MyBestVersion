@@ -168,8 +168,9 @@ prueba("RECURRENCE-ID reemplaza una ocurrencia y CANCELLED la quita", () => {
   });
 });
 
-prueba("Clases_2026-2.ics: 8 clases semanales hasta el 13 de nov", () => {
-  const texto = readFileSync(new URL("../Clases_2026-2.ics", import.meta.url), "utf8");
+// Horario real de un semestre, con nombres y salones cambiados (fixtures/)
+prueba("horario de ejemplo: 8 clases semanales hasta el 13 de nov", () => {
+  const texto = readFileSync(new URL("./fixtures/horario-ejemplo.ics", import.meta.url), "utf8");
   const { eventos } = parsearIcs(texto);
   assert.equal(eventos.length, 8);
   const dias = agruparPorDia(ocurrencias(eventos, "2026-07-01", "2026-12-31"), "2026-07-01", "2026-12-31");

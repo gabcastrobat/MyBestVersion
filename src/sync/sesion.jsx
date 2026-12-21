@@ -40,6 +40,9 @@ export function SesionProvider({ children }) {
   const [versionDatos, setVersionDatos] = useState(0);
   const [sincronizando, setSincronizando] = useState(false);
   const [ultimaSync, setUltimaSync] = useState(null);
+  // Aviso de la última sincronización que salió bien (ej: datos demasiado
+  // grandes para subir). Viene también de las automáticas.
+  const [avisoSync, setAvisoSync] = useState(null);
   const tokenRef = useRef(null);
   // Autorizaciones de datos (Ley 1581). null = aún no se sabe (sin internet
   // y sin nada guardado): en ese caso no se bloquea la app.
@@ -127,7 +130,16 @@ export function SesionProvider({ children }) {
     permitirSensibles(false);
     setLegal(null);
     setUsuario(null);
+    setUltimaSync(null);
+    setAvisoSync(null);
     setEstado("sin_sesion");
+  }, []);
+
+  // Resultado de cada sincronización, la haya pedido quien sea
+  const alTerminarSync = useCallback((r) => {
+    if (!r.ok) return;
+    setUltimaSync(new Date());
+    setAvisoSync(r.aviso ?? null);
   }, []);
 
   const activar = useCallback(
@@ -139,18 +151,19 @@ export function SesionProvider({ children }) {
         alBajar,
         alExpirar: olvidarSesion,
         alFaltaAutorizacion,
+        alTerminar: alTerminarSync,
       });
       setUsuario(u);
       setEstado("con_sesion");
     },
-    [alBajar, olvidarSesion, alFaltaAutorizacion],
+    [alBajar, olvidarSesion, alFaltaAutorizacion, alTerminarSync],
   );
 
   const sincronizarAhora = useCallback(async () => {
     setSincronizando(true);
     const r = await sincronizar();
     setSincronizando(false);
-    if (r.ok) setUltimaSync(new Date());
+    // La hora y el aviso los pone alTerminarSync
     return r;
   }, []);
 
@@ -273,6 +286,7 @@ export function SesionProvider({ children }) {
       versionDatos,
       sincronizando,
       ultimaSync,
+      avisoSync,
       sincronizarAhora,
       /**
        * Entra con correo y contraseña. Si el correo aún no está confirmado
@@ -389,6 +403,7 @@ export function SesionProvider({ children }) {
       versionDatos,
       sincronizando,
       ultimaSync,
+      avisoSync,
       sincronizarAhora,
       olvidarSesion,
       activar,

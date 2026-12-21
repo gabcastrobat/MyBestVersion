@@ -3,7 +3,12 @@ import { error, noAutorizado, usuarioDe } from "../../../src/server/auth";
 import { ErrorIA } from "../../../src/server/gemini";
 import { tieneAutorizacion } from "../../../src/server/legal";
 import { resumirSemana } from "../../../src/server/resumenIa";
-import { contarUso, LIMITE_DIARIO_IA, usosDeHoy } from "../../../src/server/usoIa";
+import {
+  conUsoReservado,
+  devolverUso,
+  LIMITE_DIARIO_IA,
+  reservarUso,
+} from "../../../src/server/usoIa";
 
 // POST /api/resumen/semana { datos } → { titular, resumen, logros, mejorar, plan, frase }
 // `datos` son los números de la semana que arma la app (src/resumen/semana.js).
@@ -35,11 +40,14 @@ export async function POST(request: Request) {
   }
 
   try {
-    if ((await usosDeHoy(usuario.id)) >= LIMITE_DIARIO_IA) {
+    if ((await reservarUso(usuario.id)) === null) {
       return error(`Llegaste al límite de ${LIMITE_DIARIO_IA} usos de IA por hoy. Vuelve mañana.`, 429);
     }
-    const resumen = await resumirSemana(datos);
-    await contarUso(usuario.id);
+    // Si la IA falla (lanza) el uso se devuelve
+    const resumen = await conUsoReservado(
+      () => devolverUso(usuario.id),
+      () => resumirSemana(datos),
+    );
     return json(resumen);
   } catch (e) {
     if (e instanceof ErrorIA) return error(e.message, e.status);

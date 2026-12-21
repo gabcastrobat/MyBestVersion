@@ -4,7 +4,7 @@
 
 import { armarDatosSemana } from "../resumen/semana";
 import almacen from "../sync/almacen";
-import { llamar } from "../sync/api";
+import { ESPERA_LARGA_MS, llamar } from "../sync/api";
 import { leerToken } from "../sync/token";
 import { hoy } from "../utils/fechas";
 import { getActividades } from "./actividades";
@@ -49,7 +49,7 @@ export async function datosDeLaSemana(hasta = hoy()) {
 export async function generarResumenSemana() {
   const datos = await datosDeLaSemana();
   const token = await leerToken();
-  const r = await llamar("/resumen/semana", { metodo: "POST", token, cuerpo: { datos } });
+  const r = await llamar("/resumen/semana", { metodo: "POST", token, cuerpo: { datos }, espera: ESPERA_LARGA_MS });
   const nuevo = { ...r, desde: datos.desde, hasta: datos.hasta, creadoEn: new Date().toISOString() };
   const lista = (await getResumenes()).filter((x) => x.hasta !== nuevo.hasta);
   await almacen.setItem(KEY, JSON.stringify([nuevo, ...lista].slice(0, MAXIMO)));

@@ -2,7 +2,7 @@
 // servidor (src/server/googleCalendar.ts): aquí solo se conecta la cuenta,
 // se pregunta el estado y se pide sincronizar.
 import * as WebBrowser from "expo-web-browser";
-import { llamar } from "./api";
+import { ESPERA_LARGA_MS, llamar } from "./api";
 import { leerToken } from "./token";
 
 // La ruta app/google-conectado.jsx recibe este enlace si Android abre la app
@@ -58,7 +58,7 @@ export async function sincronizarTareasGoogle(tokenSesion) {
   const t = tokenSesion ?? (await token());
   let r;
   for (let i = 0; i < 4; i++) {
-    r = await llamar("/google/tareas", { metodo: "POST", token: t });
+    r = await llamar("/google/tareas", { metodo: "POST", token: t, espera: ESPERA_LARGA_MS });
     if (!r.conectado || r.error || !r.faltan) break;
   }
   return r;

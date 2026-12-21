@@ -611,3 +611,6 @@ const styles = StyleSheet.create({
     marginTop: espacio.sm,
   },
 });
+
+// Si esta pantalla revienta se ve un aviso con "Reintentar" en vez de cerrarse la app
+export { ErrorBoundary } from "../src/components/PantallaError";

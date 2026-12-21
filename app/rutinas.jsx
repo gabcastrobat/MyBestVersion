@@ -953,3 +953,6 @@ const styles = StyleSheet.create({
   historialHora: { color: colors.textMuted, fontSize: 12 },
   vacioHistorial: { fontSize: 14, color: colors.textMuted },
 });
+
+// Si esta pantalla revienta se ve un aviso con "Reintentar" en vez de cerrarse la app
+export { ErrorBoundary } from "../src/components/PantallaError";

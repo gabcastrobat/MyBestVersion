@@ -21,3 +21,6 @@ export default function GoogleConectado() {
 const styles = StyleSheet.create({
   pantalla: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background },
 });
+
+// Si esta pantalla revienta se ve un aviso con "Reintentar" en vez de cerrarse la app
+export { ErrorBoundary } from "../src/components/PantallaError";

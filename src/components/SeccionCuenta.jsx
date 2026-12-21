@@ -27,6 +27,7 @@ export function SeccionCuenta() {
     usuario,
     sincronizando,
     ultimaSync,
+    avisoSync,
     sincronizarAhora,
     salir,
     cambiarPassword,
@@ -74,7 +75,8 @@ export function SeccionCuenta() {
     setAviso(null);
     const r = await sincronizarAhora();
     if (!r.ok) setAviso(r.error?.message ?? "No se pudo sincronizar.");
-    else if (r.aviso) setAviso(r.aviso);
+    // El aviso de una sincronización que salió (ej: datos muy grandes) llega
+    // por avisoSync, también cuando la hizo la app sola
   }
 
   function confirmarSalir() {
@@ -134,7 +136,7 @@ export function SeccionCuenta() {
         )}
         <Text style={styles.estado}>{estado}</Text>
       </View>
-      {aviso ? <Text style={styles.aviso}>{aviso}</Text> : null}
+      {aviso || avisoSync ? <Text style={styles.aviso}>{aviso ?? avisoSync}</Text> : null}
 
       <TouchableOpacity
         style={styles.boton}

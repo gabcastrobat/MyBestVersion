@@ -10,7 +10,7 @@ import {
   marcarPendientes,
   PREFIJOS_LOCALES_DE_CUENTA,
 } from "./almacen";
-import { llamar } from "./api";
+import { ESPERA_LARGA_MS, llamar } from "./api";
 import { borrarTodosLosArchivos } from "../cortes/guardado";
 
 // Motor de sincronización con Neon.
@@ -32,6 +32,10 @@ let usuarioId = null;
 let alBajar = () => {};
 let alExpirar = () => {};
 let alFaltaAutorizacion = () => {};
+// Se entera del resultado de CADA sincronización, también de las automáticas
+// (al abrir la app, al volver a ella y después de cada cambio), para que la
+// pantalla muestre la hora y los avisos aunque nadie haya tocado el botón.
+let alTerminar = () => {};
 let enCurso = null;
 let otraVez = false;
 let temporizador = null;
@@ -51,6 +55,7 @@ export function configurarSync(opciones) {
   alBajar = opciones.alBajar ?? (() => {});
   alExpirar = opciones.alExpirar ?? (() => {});
   alFaltaAutorizacion = opciones.alFaltaAutorizacion ?? (() => {});
+  alTerminar = opciones.alTerminar ?? (() => {});
 }
 
 /** ¿Hay una sesión configurada en este proceso? (ver widgets/acciones.js) */
@@ -83,7 +88,7 @@ function llevarTareasAGoogle() {
     (async () => {
       // Hasta 4 vueltas si quedaron muchas pendientes (40 por vuelta)
       for (let i = 0; i < 4; i++) {
-        const r = await llamar("/google/tareas", { metodo: "POST", token: t });
+        const r = await llamar("/google/tareas", { metodo: "POST", token: t, espera: ESPERA_LARGA_MS });
         if (r?.error) console.log("Google Calendar:", r.error);
         if (!r?.conectado || r.error || !r.faltan) break;
       }
@@ -112,6 +117,8 @@ async function subir() {
       metodo: "POST",
       token,
       cuerpo: { cambios: lote.map(({ clave, valor }) => ({ clave, valor })) },
+      // Un lote puede pesar hasta 3,5 MB
+      espera: ESPERA_LARGA_MS,
     });
     Object.assign(subidasPropias, versiones);
     await limpiarPendientes(
@@ -172,30 +179,41 @@ export function sincronizar() {
     return enCurso;
   }
   enCurso = (async () => {
+    const resultado = await sincronizarUnaVez();
     try {
-      const cambiadas = new Set(await prepararCuenta());
-      let muyGrandes = [];
-      do {
-        otraVez = false;
-        muyGrandes = await subir();
-        (await bajar()).cambiadas.forEach((k) => cambiadas.add(k));
-      } while (otraVez);
-      if (cambiadas.size) alBajar([...cambiadas]);
-      const aviso = muyGrandes.length
-        ? `Algunos datos son demasiado grandes para subirlos (${muyGrandes.join(", ")}). Siguen guardados en este teléfono.`
-        : null;
-      return { ok: true, aviso };
+      alTerminar(resultado);
     } catch (e) {
-      if (e?.status === 401) alExpirar();
-      // Falta aceptar la política (o cambió de versión): la app la pide
-      else if (e?.status === 403 && e?.datos?.autorizacion) alFaltaAutorizacion(e.datos);
-      else console.log("Sync:", e?.message);
-      return { ok: false, error: e };
-    } finally {
-      enCurso = null;
+      console.log("Sync: error avisando el resultado:", e);
     }
-  })();
+    return resultado;
+  })().finally(() => {
+    enCurso = null;
+  });
   return enCurso;
+}
+
+/** Una vuelta completa de sincronización. Nunca lanza. */
+async function sincronizarUnaVez() {
+  try {
+    const cambiadas = new Set(await prepararCuenta());
+    let muyGrandes = [];
+    do {
+      otraVez = false;
+      muyGrandes = await subir();
+      (await bajar()).cambiadas.forEach((k) => cambiadas.add(k));
+    } while (otraVez);
+    if (cambiadas.size) alBajar([...cambiadas]);
+    const aviso = muyGrandes.length
+      ? `Algunos datos son demasiado grandes para subirlos (${muyGrandes.join(", ")}). Siguen guardados en este teléfono.`
+      : null;
+    return { ok: true, aviso };
+  } catch (e) {
+    if (e?.status === 401) alExpirar();
+    // Falta aceptar la política (o cambió de versión): la app la pide
+    else if (e?.status === 403 && e?.datos?.autorizacion) alFaltaAutorizacion(e.datos);
+    else console.log("Sync:", e?.message);
+    return { ok: false, error: e };
+  }
 }
 
 /**

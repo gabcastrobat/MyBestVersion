@@ -1,5 +1,5 @@
 import { prepararFoto } from "../comida/ia";
-import { llamar } from "../sync/api";
+import { ESPERA_LARGA_MS, llamar } from "../sync/api";
 import { leerToken } from "../sync/token";
 
 // Cliente del probador de cortes. Gemini lo llama el servidor
@@ -23,6 +23,7 @@ export async function analizarRostro(imagen, preferencia) {
     metodo: "POST",
     token: await leerToken(),
     cuerpo: { imagen, preferencia },
+    espera: ESPERA_LARGA_MS,
   });
 }
 
@@ -34,5 +35,6 @@ export async function probarCorte(imagen, corte, detalle) {
     metodo: "POST",
     token: await leerToken(),
     cuerpo: { imagen, corte, detalle },
+    espera: ESPERA_LARGA_MS,
   });
 }
